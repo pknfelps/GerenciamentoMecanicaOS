@@ -1,0 +1,6 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/GerenciamentoMecanicaOS/GerenciamentoMecanicaOS.csproj" />
+    <Project Path="src/GerenciamentoMecanicaOS.Compositor/GerenciamentoMecanicaOS.Compositor.csproj" />
+  </Folder>
+</Solution>
