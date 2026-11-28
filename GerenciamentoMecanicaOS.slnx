@@ -3,4 +3,7 @@
     <Project Path="src/GerenciamentoMecanicaOS/GerenciamentoMecanicaOS.csproj" />
     <Project Path="src/GerenciamentoMecanicaOS.Compositor/GerenciamentoMecanicaOS.Compositor.csproj" />
   </Folder>
+  <Folder Name="/testes/">
+    <Project Path="tests/GerenciamentoMecanicaOS.Tests/GerenciamentoMecanicaOS.Tests.csproj" />
+  </Folder>
 </Solution>

@@ -1,0 +1,380 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Security.Claims;
+using System.Text;
+using System.Text.Json;
+using Dapper;
+using GerenciamentoMecanicaOS.Application;
+using GerenciamentoMecanicaOS.Domain;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.IdentityModel.Tokens;
+using Npgsql;
+using Testcontainers.PostgreSql;
+
+namespace GerenciamentoMecanicaOS.Tests;
+
+[NonParallelizable]
+public class OrdersFlowTests
+{
+    private const string Document = "529.982.247-25";
+    private static readonly Guid CustomerId = Guid.Parse("d4bdf92a-a365-40b2-aeb8-c4e7fe7a6a17");
+    private static readonly Guid VehicleId = Guid.Parse("d824553c-29c7-4c0a-82c6-4d79ddcfc1f2");
+    private static readonly Guid ServiceId = Guid.Parse("75ba280a-09ed-453e-a84b-af8a22f3ab2f");
+    private static readonly Guid MaterialId = Guid.Parse("50353b80-1e11-40b7-b884-7b8952458ab5");
+    private PostgreSqlContainer? postgres;
+    private string connectionString = null!;
+    private TestHost host = null!;
+    private HttpClient client = null!;
+
+    [OneTimeSetUp]
+    public async Task InitializeDatabase()
+    {
+        var externalConnection = Environment.GetEnvironmentVariable("OS_TEST_DB_CONNECTION");
+        if (string.IsNullOrWhiteSpace(externalConnection))
+        {
+            postgres = new PostgreSqlBuilder("postgres:16").WithDatabase("os_tests").Build();
+            await postgres.StartAsync();
+            connectionString = postgres.GetConnectionString();
+        }
+        else
+            connectionString = externalConnection;
+
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        var count = await connection.ExecuteScalarAsync<long>(
+            "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'public'", transaction: transaction);
+        Assert.That(count, Is.Zero, "Use um database PostgreSQL descartável e vazio.");
+        await connection.ExecuteAsync(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Init.sql")),
+            transaction: transaction);
+        await transaction.CommitAsync();
+    }
+
+    [OneTimeTearDown]
+    public async Task DisposeDatabase()
+    {
+        if (postgres is not null)
+            await postgres.DisposeAsync();
+    }
+
+    [SetUp]
+    public void OpenHttpClient()
+    {
+        host = new(connectionString);
+        client = host.CreateClient();
+        UseToken("Mechanic", Guid.NewGuid());
+    }
+
+    [TearDown]
+    public void CloseHttpClient()
+    {
+        client.Dispose();
+        host.Dispose();
+    }
+
+    [Test]
+    public async Task MechanicCompletesRepairAndDeliveryOnlyAfterTheCorrelatedPayment()
+    {
+        var id = await OpenOrderAsync();
+
+        await PatchAsync(id, "diagnosis/start", HttpStatusCode.NoContent);
+        await PatchAsync(id, "diagnosis/complete", HttpStatusCode.UnprocessableEntity);
+        using var added = await client.PostAsJsonAsync($"/Orders/{id}/services", new { id = ServiceId, value = 2 });
+        Assert.That(added.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        using var edited = await client.PostAsJsonAsync($"/Orders/{id}/materials", new { id = MaterialId, value = 1 });
+        Assert.That(edited.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        var operation = await LockDiagnosisAsync(id);
+        Assert.That(await ApplyAsync(id, new(OrderSignalKind.QuoteApproved, 1)), Is.EqualTo(SignalResult.AwaitingPrerequisite));
+        Assert.That(await ApplyAsync(id, new(OrderSignalKind.QuoteIssued, 1, Guid.NewGuid())), Is.EqualTo(SignalResult.Obsolete));
+        Assert.That(await ApplyAsync(id, new(OrderSignalKind.QuoteIssued, 1, operation)), Is.EqualTo(SignalResult.Applied));
+        await VerifyStatusAsync(id, "WaitingForApproval");
+        await PatchAsync(id, "execution/start", HttpStatusCode.UnprocessableEntity);
+        Assert.That(await ApplyAsync(id, new(OrderSignalKind.QuoteApproved, 1)), Is.EqualTo(SignalResult.Applied));
+        await PatchAsync(id, "execution/start", HttpStatusCode.NoContent);
+        await PatchAsync(id, "execution/complete", HttpStatusCode.NoContent);
+        await VerifyStatusAsync(id, "WaitingForPayment");
+        await PatchAsync(id, "delivery", HttpStatusCode.UnprocessableEntity);
+
+        var chargeId = Guid.NewGuid();
+        Assert.That(await ApplyAsync(id, new(OrderSignalKind.PaymentConfirmed, 2, ChargeId: chargeId)), Is.EqualTo(SignalResult.Obsolete));
+        Assert.That(await ApplyAsync(id, new(OrderSignalKind.PaymentConfirmed, 1, ChargeId: chargeId)), Is.EqualTo(SignalResult.Applied));
+        Assert.That(await ApplyAsync(id, new(OrderSignalKind.PaymentConfirmed, 1, ChargeId: chargeId)), Is.EqualTo(SignalResult.Obsolete));
+        await PatchAsync(id, "delivery", HttpStatusCode.NoContent);
+        await VerifyStatusAsync(id, "Delivered");
+
+        await using var database = new NpgsqlConnection(connectionString);
+        var history = (await database.QueryAsync<HistoryRow>("""
+            SELECT sequence, previous_status AS "PreviousStatus", new_status AS "NewStatus",
+                occurred_at AS "OccurredAt", reason, charge_id AS "ChargeId"
+            FROM order_status_history WHERE order_id = @Id ORDER BY sequence
+            """, new { Id = id })).ToArray();
+        var messages = (await database.QueryAsync<string>(
+            "SELECT payload::text FROM order_outbox WHERE order_id = @Id ORDER BY created_at", new { Id = id })).ToArray();
+        var ownership = await database.QuerySingleAsync<OwnerRow>("""
+            SELECT customer_id AS "CustomerId", vehicle_id AS "VehicleId", approved_quote_version AS "QuoteVersion"
+            FROM orders WHERE id = @Id
+            """, new { Id = id });
+        Assert.Multiple(() =>
+        {
+            Assert.That(history.Select(row => row.Sequence), Is.EqualTo(Enumerable.Range(1, 9)));
+            Assert.That(history.Select(row => row.NewStatus), Is.EqualTo(new[]
+            {
+                "Received", "InDiagnosis", "WaitingForQuote", "WaitingForApproval", "WaitingForExecution",
+                "InExecution", "WaitingForPayment", "WaitingForDelivery", "Delivered"
+            }));
+            var expectedPreviousStatuses = new string?[] { null }.Concat(history.Take(8).Select(row => row.NewStatus));
+            Assert.That(history.Select(row => row.PreviousStatus), Is.EqualTo(expectedPreviousStatuses));
+            Assert.That(history.Select(row => row.OccurredAt), Is.Ordered);
+            Assert.That(history.Single(row => row.Reason == "PaymentConfirmed").ChargeId, Is.EqualTo(chargeId));
+            Assert.That(history.Single(row => row.Reason == "ServiceCompleted").NewStatus, Is.EqualTo("WaitingForPayment"));
+            Assert.That(ownership, Is.EqualTo(new OwnerRow(CustomerId, VehicleId, 1)));
+            Assert.That(messages, Has.Length.EqualTo(2));
+        });
+        using var quote = JsonDocument.Parse(messages[0]);
+        using var repair = JsonDocument.Parse(messages[1]);
+        Assert.Multiple(() =>
+        {
+            Assert.That(quote.RootElement.GetProperty("message_type").GetString(), Is.EqualTo("GenerateQuote"));
+            Assert.That(quote.RootElement.GetProperty("operation_id").GetGuid(), Is.EqualTo(operation));
+            Assert.That(repair.RootElement.GetProperty("message_type").GetString(), Is.EqualTo("RepairCompleted"));
+            Assert.That(repair.RootElement.GetProperty("lock_operation_id").GetGuid(), Is.EqualTo(operation));
+            Assert.That(repair.RootElement.GetProperty("completed_at").GetDateTime(),
+                Is.EqualTo(history.Single(row => row.Reason == "ServiceCompleted").OccurredAt));
+        });
+    }
+
+    [Test]
+    public async Task OpeningAndStatusRequireMatchingActiveCustomer()
+    {
+        var id = await OpenOrderAsync();
+        UseToken("Customer", CustomerId);
+        await VerifyStatusAsync(id, "Received");
+        using var noMutation = await client.PatchAsync($"/Orders/{id}/diagnosis/start", null);
+        Assert.That(noMutation.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+
+        UseToken("Customer", Guid.NewGuid());
+        using var wrongOwner = await client.GetAsync($"/Orders/{id}/status");
+        Assert.That(wrongOwner.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+        host.Dependencies.Customer = host.Dependencies.Customer! with { Status = "Inactive" };
+        UseToken("Customer", CustomerId);
+        using var inactiveStatus = await client.GetAsync($"/Orders/{id}/status");
+        Assert.That(inactiveStatus.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+
+        UseToken("Mechanic", Guid.NewGuid());
+        using var inactiveOpening = await client.PostAsJsonAsync("/Orders", new { customerId = CustomerId, vehicleId = VehicleId });
+        Assert.That(inactiveOpening.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+        host.Dependencies.Customer = host.Dependencies.Customer! with { Status = "Active" };
+        host.Dependencies.Vehicle = host.Dependencies.Vehicle! with { CustomerDocument = "111.444.777-35" };
+        using var mismatchedOpening = await client.PostAsJsonAsync("/Orders", new { customerId = CustomerId, vehicleId = VehicleId });
+        Assert.That(mismatchedOpening.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        host.Dependencies.Vehicle = null;
+        using var absentVehicle = await client.PostAsJsonAsync("/Orders", new { customerId = CustomerId, vehicleId = VehicleId });
+        Assert.That(absentVehicle.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+        using var deleted = await client.DeleteAsync($"/Orders/{id}");
+        Assert.That(deleted.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+    }
+
+    [Test]
+    public async Task ManualRetryReusesPendingAdjustmentAndKeepsOriginalItemsUntilConfirmation()
+    {
+        var id = await OpenOrderAsync();
+        await PatchAsync(id, "diagnosis/start", HttpStatusCode.NoContent);
+        host.Dependencies.Outcome = () => new(false);
+        using var timedOut = await client.PostAsJsonAsync($"/Orders/{id}/materials", new { id = MaterialId, value = 3 });
+        Assert.That(timedOut.StatusCode, Is.EqualTo(HttpStatusCode.GatewayTimeout));
+        var firstOperation = host.Dependencies.Operations.Single().OperationId;
+        await PatchAsync(id, "diagnosis/complete", HttpStatusCode.Conflict);
+        using var otherEdit = await client.PostAsJsonAsync($"/Orders/{id}/materials", new { id = MaterialId, value = 4 });
+        Assert.That(otherEdit.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+
+        await using var database = new NpgsqlConnection(connectionString);
+        const string countSql = "SELECT COUNT(*) FROM order_materials WHERE order_id = @Id";
+        Assert.That(await database.ExecuteScalarAsync<long>(countSql, new { Id = id }), Is.Zero);
+        host.Dependencies.Outcome = () => new(true);
+        using var retried = await client.PostAsJsonAsync($"/Orders/{id}/materials", new { id = MaterialId, value = 3 });
+        Assert.That(retried.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(host.Dependencies.Operations, Has.Count.EqualTo(2));
+        Assert.That(host.Dependencies.Operations[1].OperationId, Is.EqualTo(firstOperation));
+        Assert.That(await database.ExecuteScalarAsync<int>("SELECT quantity FROM order_materials WHERE order_id = @Id", new { Id = id }), Is.EqualTo(3));
+
+        host.Dependencies.Outcome = () => new(false, OrderFailureKind.Rule, "INSUFFICIENT_STOCK");
+        using var rejected = await client.PostAsJsonAsync($"/Orders/{id}/materials", new { id = MaterialId, value = 1 });
+        Assert.That(rejected.StatusCode, Is.EqualTo(HttpStatusCode.UnprocessableEntity));
+        using var error = JsonDocument.Parse(await rejected.Content.ReadAsStringAsync());
+        Assert.That(error.RootElement.GetProperty("code").GetString(), Is.EqualTo("INSUFFICIENT_STOCK"));
+        Assert.That(await database.ExecuteScalarAsync<int>("SELECT quantity FROM order_materials WHERE order_id = @Id", new { Id = id }), Is.EqualTo(3));
+        Assert.That(await database.ExecuteScalarAsync<long>(
+            "SELECT COUNT(*) FROM order_reservation_operations WHERE order_id = @Id", new { Id = id }), Is.Zero);
+
+        host.Dependencies.Outcome = () => new(true);
+        using var removed = await client.PatchAsJsonAsync($"/Orders/{id}/materials", new { id = MaterialId, value = 3 });
+        Assert.That(removed.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+        Assert.That(host.Dependencies.Operations.Last().Materials, Is.Empty);
+        Assert.That(await database.ExecuteScalarAsync<long>(countSql, new { Id = id }), Is.Zero);
+        await PatchAsync(id, "diagnosis/complete", HttpStatusCode.UnprocessableEntity);
+    }
+
+    [Test]
+    public async Task RevisionOnlyReturnsToDiagnosisAfterReopeningAndRejectionRequiresRelease()
+    {
+        var id = await OpenOrderAsync([new(ServiceId, 1)]);
+        Assert.That(host.Dependencies.Operations, Is.Empty);
+        await PatchAsync(id, "diagnosis/start", HttpStatusCode.NoContent);
+        var first = await LockDiagnosisAsync(id);
+        Assert.That(host.Dependencies.Operations.Select(op => op.Request.Action),
+            Is.EqualTo(new[] { ReservationAction.Initialize, ReservationAction.Lock }));
+        await ApplyAsync(id, new(OrderSignalKind.QuoteIssued, 1, first));
+        Assert.That(await ApplyAsync(id, new(OrderSignalKind.ReservationReopened, 1, Guid.NewGuid())), Is.EqualTo(SignalResult.Obsolete));
+        await VerifyStatusAsync(id, "WaitingForApproval");
+        Assert.That(await ApplyAsync(id, new(OrderSignalKind.ReservationReopened, 1, first)), Is.EqualTo(SignalResult.Applied));
+        await VerifyStatusAsync(id, "InDiagnosis");
+
+        var second = await LockDiagnosisAsync(id);
+        Assert.That(second, Is.Not.EqualTo(first));
+        await ApplyAsync(id, new(OrderSignalKind.QuoteIssued, 2, second));
+        Assert.That(await ApplyAsync(id, new(OrderSignalKind.ReservationReleased, 1, first)), Is.EqualTo(SignalResult.Obsolete));
+        await VerifyStatusAsync(id, "WaitingForApproval");
+        Assert.That(await ApplyAsync(id, new(OrderSignalKind.ReservationReleased, 2, second)), Is.EqualTo(SignalResult.Applied));
+        await VerifyStatusAsync(id, "Finished");
+        await PatchAsync(id, "delivery", HttpStatusCode.UnprocessableEntity);
+    }
+
+    [Test]
+    public async Task OutboxFailureRollsBackDiagnosisTransitionAndLeavesTheLockAvailableForRetry()
+    {
+        var id = await OpenOrderAsync();
+        await PatchAsync(id, "diagnosis/start", HttpStatusCode.NoContent);
+        using var added = await client.PostAsJsonAsync($"/Orders/{id}/services", new { id = ServiceId, value = 1 });
+        Assert.That(added.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        await using var database = new NpgsqlConnection(connectionString);
+        await database.ExecuteAsync(
+            $"ALTER TABLE order_outbox ADD CONSTRAINT reject_test_order CHECK (order_id <> '{id:D}'::uuid)");
+        Guid pendingLock;
+        try
+        {
+            await PatchAsync(id, "diagnosis/complete", HttpStatusCode.ServiceUnavailable);
+            await VerifyStatusAsync(id, "InDiagnosis");
+            pendingLock = host.Dependencies.Operations.Last().OperationId;
+            var history = await database.QueryAsync<string>(
+                "SELECT new_status FROM order_status_history WHERE order_id = @Id ORDER BY sequence", new { Id = id });
+            Assert.That(history, Is.EqualTo(new[] { "Received", "InDiagnosis" }));
+            Assert.That(await database.ExecuteScalarAsync<long>(
+                "SELECT COUNT(*) FROM order_outbox WHERE order_id = @Id", new { Id = id }), Is.Zero);
+        }
+        finally
+        {
+            await database.ExecuteAsync("ALTER TABLE order_outbox DROP CONSTRAINT reject_test_order");
+        }
+        Assert.That(await LockDiagnosisAsync(id), Is.EqualTo(pendingLock));
+        Assert.That(await database.ExecuteScalarAsync<long>(
+            "SELECT COUNT(*) FROM order_outbox WHERE order_id = @Id", new { Id = id }), Is.EqualTo(1));
+    }
+
+    private async Task<Guid> OpenOrderAsync(OrderItem[]? services = null)
+    {
+        using var response = await client.PostAsJsonAsync("/Orders", new
+        {
+            customerId = CustomerId, vehicleId = VehicleId,
+            services = services?.Select(item => new { id = item.Id, value = item.Quantity })
+        });
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Created),
+            await response.Content.ReadAsStringAsync());
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var id = body.RootElement.GetProperty("id").GetGuid();
+        Assert.That(response.Headers.Location?.OriginalString, Is.EqualTo($"Orders/{id}/status"));
+        return id;
+    }
+
+    private async Task<Guid> LockDiagnosisAsync(Guid id)
+    {
+        using var response = await client.PatchAsync($"/Orders/{id}/diagnosis/complete", null);
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Accepted),
+            await response.Content.ReadAsStringAsync());
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.That(body.RootElement.GetProperty("order_id").GetGuid(), Is.EqualTo(id));
+        Assert.That(body.RootElement.GetProperty("status").GetString(), Is.EqualTo("WaitingForQuote"));
+        Assert.That(response.Headers.Location?.OriginalString, Is.EqualTo("../status"));
+        return host.Dependencies.Operations.Last().OperationId;
+    }
+
+    private async Task PatchAsync(Guid id, string path, HttpStatusCode expected)
+    {
+        using var response = await client.PatchAsync($"/Orders/{id}/{path}", null);
+        Assert.That(response.StatusCode, Is.EqualTo(expected), await response.Content.ReadAsStringAsync());
+    }
+
+    private async Task VerifyStatusAsync(Guid id, string expected)
+    {
+        using var response = await client.GetAsync($"/Orders/{id}/status");
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK), await response.Content.ReadAsStringAsync());
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.That(body.RootElement.GetProperty("status").GetString(), Is.EqualTo(expected));
+    }
+
+    private async Task<SignalResult> ApplyAsync(Guid id, OrderSignal signal)
+    {
+        using var scope = host.Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<OrdersService>().ApplySignalAsync(id, signal, default);
+    }
+
+    private void UseToken(string role, Guid identity)
+    {
+        var credentials = new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(TestHost.Key)), SecurityAlgorithms.HmacSha256);
+        var token = new JwtSecurityToken(TestHost.Issuer, TestHost.Audience,
+            [new(ClaimTypes.Role, role), new(ClaimTypes.NameIdentifier, identity.ToString())],
+            expires: DateTime.UtcNow.AddMinutes(5), signingCredentials: credentials);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", new JwtSecurityTokenHandler().WriteToken(token));
+    }
+
+    private sealed record HistoryRow(int Sequence, string? PreviousStatus, string NewStatus, DateTime OccurredAt, string Reason, Guid? ChargeId);
+    private sealed record OwnerRow(Guid CustomerId, Guid VehicleId, int QuoteVersion);
+
+    private sealed class TestHost(string connection) : WebApplicationFactory<Program>
+    {
+        internal const string Key = "order-tests-only-key-with-at-least-32-characters";
+        internal const string Issuer = "order-tests";
+        internal const string Audience = "order-tests";
+        internal FakeDependencies Dependencies { get; } = new();
+
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            builder.UseSetting("ConnectionStrings:DefaultConnection", connection);
+            builder.UseSetting("Jwt:Key", Key);
+            builder.UseSetting("Jwt:Issuer", Issuer);
+            builder.UseSetting("Jwt:Audience", Audience);
+            builder.ConfigureServices(services =>
+            {
+                services.RemoveAll<IAttendance>();
+                services.RemoveAll<IReservations>();
+                services.AddSingleton<IAttendance>(Dependencies);
+                services.AddSingleton<IReservations>(Dependencies);
+            });
+        }
+    }
+
+    private sealed class FakeDependencies : IAttendance, IReservations
+    {
+        internal CustomerReference? Customer { get; set; } = new(CustomerId, Document, "Active");
+        internal VehicleReference? Vehicle { get; set; } = new(VehicleId, Document);
+        internal List<PendingReservation> Operations { get; } = [];
+        internal Func<ReservationResult> Outcome { get; set; } = () => new(true);
+
+        public Task<CustomerReference?> GetCustomerAsync(Guid id, CancellationToken cancellationToken) =>
+            Task.FromResult(Customer?.Id == id ? Customer : null);
+
+        public Task<VehicleReference?> GetVehicleAsync(Guid id, CancellationToken cancellationToken) =>
+            Task.FromResult(Vehicle?.Id == id ? Vehicle : null);
+
+        public Task<ReservationResult> ApplyAsync(Guid orderId, PendingReservation reservation, CancellationToken cancellationToken)
+        {
+            Operations.Add(reservation);
+            return Task.FromResult(Outcome());
+        }
+    }
+}
