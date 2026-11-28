@@ -8,10 +8,13 @@ Com o SDK do .NET 10, compile a solução e aplique o schema em um database Post
 
 ~~~bash
 dotnet build GerenciamentoMecanicaOS.slnx -c Release
-psql -X --set=ON_ERROR_STOP=on --single-transaction --dbname=os --file=sql/Init.sql
+psql -X --set=ON_ERROR_STOP=on --single-transaction --dbname=mecanica_os \
+  --username=mecanica_os_init --file=sql/Init.sql --file=sql/GrantApplicationAccess.sql
 ~~~
 
-Configure `ConnectionStrings__DefaultConnection` para o próprio database de OS e `Jwt__Issuer`, `Jwt__Audience` e `Jwt__Key` para a validação atual da identidade do usuário. Use a chave fornecida pelo ambiente.
+Use um database vazio com os dois papéis provisionados. Para desenvolvimento com um único usuário local, aplique `sql/Init.sql` como o proprietário do database.
+
+Configure `ConnectionStrings__DefaultConnection` com o papel `mecanica_os_app` no database de OS e `Jwt__Issuer`, `Jwt__Audience` e `Jwt__Key` para a validação atual da identidade do usuário. Use a chave fornecida pelo ambiente.
 
 ~~~bash
 dotnet run --project src/GerenciamentoMecanicaOS --no-launch-profile -- --urls http://127.0.0.1:8080
@@ -47,7 +50,7 @@ A abertura aceita itens iniciais para o levantamento. A confirmação da reserva
 
 A emissão confirmada muda a ordem para `WaitingForApproval`. A aprovação autoriza o reparo. Uma confirmação de reabertura da reserva retorna a ordem ao diagnóstico. Uma confirmação de liberação por recusa definitiva encerra a ordem em `Finished` com motivo `BudgetRejected`. A conclusão do reparo registra `WaitingForPayment` e `RepairCompleted`. Pagamento confirmado para a versão aprovada habilita a entrega em `WaitingForDelivery`.
 
-O banco guarda UUIDs de cliente e veículo, IDs e quantidades dos itens e as referências técnicas necessárias. O histórico registra transições com sequência, UTC e a referência da cobrança na confirmação financeira. A atualização do estado, do histórico e das mensagens `GenerateQuote` e `RepairCompleted` ocorre em uma transação local.
+O banco guarda UUIDs de cliente e veículo, IDs e quantidades dos itens e as referências técnicas necessárias. O histórico registra transições com sequência, UTC e a referência da cobrança na confirmação financeira. A view `order_timeline` deriva a abertura, a conclusão do reparo e a duração a partir do histórico. A duração fica vazia enquanto o reparo não foi concluído, inclusive em ordens encerradas por recusa do orçamento. A atualização do estado, do histórico e das mensagens `GenerateQuote` e `RepairCompleted` ocorre em uma transação local.
 
 ## Integrações e testes
 
@@ -57,4 +60,4 @@ A REQ-01-03 expõe interfaces de consulta de Atendimento, confirmação de reser
 dotnet test GerenciamentoMecanicaOS.slnx -c Release
 ~~~
 
-Os testes HTTP usam PostgreSQL 16 descartável via Testcontainers e simulam os serviços externos. Para usar PostgreSQL local, aponte `OS_TEST_DB_CONNECTION` para um database descartável e vazio. Os testes inicializam `sql/Init.sql` nesse database.
+Os testes HTTP usam PostgreSQL 16.15 descartável via Testcontainers e simulam os serviços externos. Para usar PostgreSQL local, aponte `OS_TEST_DB_CONNECTION` para a conexão de inicialização de um database descartável e vazio. Defina também `OS_TEST_APP_DB_CONNECTION` para exercitar o papel de aplicação provisionado nesse database.

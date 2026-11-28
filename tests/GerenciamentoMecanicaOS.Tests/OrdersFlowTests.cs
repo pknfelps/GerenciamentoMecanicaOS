@@ -27,6 +27,7 @@ public class OrdersFlowTests
     private static readonly Guid ServiceId = Guid.Parse("75ba280a-09ed-453e-a84b-af8a22f3ab2f");
     private static readonly Guid MaterialId = Guid.Parse("50353b80-1e11-40b7-b884-7b8952458ab5");
     private PostgreSqlContainer? postgres;
+    private string initializerConnectionString = null!;
     private string connectionString = null!;
     private TestHost host = null!;
     private HttpClient client = null!;
@@ -37,14 +38,14 @@ public class OrdersFlowTests
         var externalConnection = Environment.GetEnvironmentVariable("OS_TEST_DB_CONNECTION");
         if (string.IsNullOrWhiteSpace(externalConnection))
         {
-            postgres = new PostgreSqlBuilder("postgres:16").WithDatabase("os_tests").Build();
+            postgres = new PostgreSqlBuilder("postgres:16.15").WithDatabase("os_tests").Build();
             await postgres.StartAsync();
-            connectionString = postgres.GetConnectionString();
+            initializerConnectionString = postgres.GetConnectionString();
         }
         else
-            connectionString = externalConnection;
+            initializerConnectionString = externalConnection;
 
-        await using var connection = new NpgsqlConnection(connectionString);
+        await using var connection = new NpgsqlConnection(initializerConnectionString);
         await connection.OpenAsync();
         await using var transaction = await connection.BeginTransactionAsync();
         var count = await connection.ExecuteScalarAsync<long>(
@@ -52,6 +53,26 @@ public class OrdersFlowTests
         Assert.That(count, Is.Zero, "Use um database PostgreSQL descartável e vazio.");
         await connection.ExecuteAsync(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Init.sql")),
             transaction: transaction);
+
+        var applicationConnection = Environment.GetEnvironmentVariable("OS_TEST_APP_DB_CONNECTION");
+        if (postgres is not null)
+        {
+            await connection.ExecuteAsync("CREATE ROLE mecanica_os_app NOLOGIN;", transaction: transaction);
+            applicationConnection = new NpgsqlConnectionStringBuilder(initializerConnectionString)
+            {
+                Options = "-c role=mecanica_os_app"
+            }.ConnectionString;
+        }
+
+        connectionString = initializerConnectionString;
+        if (!string.IsNullOrWhiteSpace(applicationConnection))
+        {
+            await connection.ExecuteAsync(
+                await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "GrantApplicationAccess.sql")),
+                transaction: transaction);
+            connectionString = applicationConnection;
+        }
+
         await transaction.CommitAsync();
     }
 
@@ -80,6 +101,7 @@ public class OrdersFlowTests
     [Test]
     public async Task MechanicCompletesRepairAndDeliveryOnlyAfterTheCorrelatedPayment()
     {
+        var openedAt = host.Clock.GetUtcNow().UtcDateTime;
         var id = await OpenOrderAsync();
 
         await PatchAsync(id, "diagnosis/start", HttpStatusCode.NoContent);
@@ -97,18 +119,26 @@ public class OrdersFlowTests
         await PatchAsync(id, "execution/start", HttpStatusCode.UnprocessableEntity);
         Assert.That(await ApplyAsync(id, new(OrderSignalKind.QuoteApproved, 1)), Is.EqualTo(SignalResult.Applied));
         await PatchAsync(id, "execution/start", HttpStatusCode.NoContent);
+
+        await using var database = new NpgsqlConnection(connectionString);
+        Assert.That(await ReadTimelineAsync(database, id), Is.EqualTo(new TimelineRow(openedAt, null, null)));
+        var repairDuration = TimeSpan.FromMinutes(35);
+        host.Clock.Advance(repairDuration);
+        var repairCompletedAt = host.Clock.GetUtcNow().UtcDateTime;
         await PatchAsync(id, "execution/complete", HttpStatusCode.NoContent);
         await VerifyStatusAsync(id, "WaitingForPayment");
         await PatchAsync(id, "delivery", HttpStatusCode.UnprocessableEntity);
 
+        host.Clock.Advance(TimeSpan.FromMinutes(5));
         var chargeId = Guid.NewGuid();
         Assert.That(await ApplyAsync(id, new(OrderSignalKind.PaymentConfirmed, 2, ChargeId: chargeId)), Is.EqualTo(SignalResult.Obsolete));
         Assert.That(await ApplyAsync(id, new(OrderSignalKind.PaymentConfirmed, 1, ChargeId: chargeId)), Is.EqualTo(SignalResult.Applied));
         Assert.That(await ApplyAsync(id, new(OrderSignalKind.PaymentConfirmed, 1, ChargeId: chargeId)), Is.EqualTo(SignalResult.Obsolete));
         await PatchAsync(id, "delivery", HttpStatusCode.NoContent);
         await VerifyStatusAsync(id, "Delivered");
+        Assert.That(await ReadTimelineAsync(database, id),
+            Is.EqualTo(new TimelineRow(openedAt, repairCompletedAt, repairDuration)));
 
-        await using var database = new NpgsqlConnection(connectionString);
         var history = (await database.QueryAsync<HistoryRow>("""
             SELECT sequence, previous_status AS "PreviousStatus", new_status AS "NewStatus",
                 occurred_at AS "OccurredAt", reason, charge_id AS "ChargeId"
@@ -117,9 +147,14 @@ public class OrdersFlowTests
         var messages = (await database.QueryAsync<string>(
             "SELECT payload::text FROM order_outbox WHERE order_id = @Id ORDER BY created_at", new { Id = id })).ToArray();
         var ownership = await database.QuerySingleAsync<OwnerRow>("""
-            SELECT customer_id AS "CustomerId", vehicle_id AS "VehicleId", approved_quote_version AS "QuoteVersion"
+            SELECT customer_id AS "CustomerId", vehicle_id AS "VehicleId", approved_quote_version AS "QuoteVersion",
+                lock_operation_id AS "LockOperationId"
             FROM orders WHERE id = @Id
             """, new { Id = id });
+        var services = await database.QueryAsync<OrderItem>(
+            "SELECT service_id AS id, quantity FROM order_services WHERE order_id = @Id", new { Id = id });
+        var materials = await database.QueryAsync<OrderItem>(
+            "SELECT material_id AS id, quantity FROM order_materials WHERE order_id = @Id", new { Id = id });
         Assert.Multiple(() =>
         {
             Assert.That(history.Select(row => row.Sequence), Is.EqualTo(Enumerable.Range(1, 9)));
@@ -133,7 +168,9 @@ public class OrdersFlowTests
             Assert.That(history.Select(row => row.OccurredAt), Is.Ordered);
             Assert.That(history.Single(row => row.Reason == "PaymentConfirmed").ChargeId, Is.EqualTo(chargeId));
             Assert.That(history.Single(row => row.Reason == "ServiceCompleted").NewStatus, Is.EqualTo("WaitingForPayment"));
-            Assert.That(ownership, Is.EqualTo(new OwnerRow(CustomerId, VehicleId, 1)));
+            Assert.That(ownership, Is.EqualTo(new OwnerRow(CustomerId, VehicleId, 1, operation)));
+            Assert.That(services, Is.EqualTo(new[] { new OrderItem(ServiceId, 2) }));
+            Assert.That(materials, Is.EqualTo(new[] { new OrderItem(MaterialId, 1) }));
             Assert.That(messages, Has.Length.EqualTo(2));
         });
         using var quote = JsonDocument.Parse(messages[0]);
@@ -223,6 +260,7 @@ public class OrdersFlowTests
     [Test]
     public async Task RevisionOnlyReturnsToDiagnosisAfterReopeningAndRejectionRequiresRelease()
     {
+        var openedAt = host.Clock.GetUtcNow().UtcDateTime;
         var id = await OpenOrderAsync([new(ServiceId, 1)]);
         Assert.That(host.Dependencies.Operations, Is.Empty);
         await PatchAsync(id, "diagnosis/start", HttpStatusCode.NoContent);
@@ -240,9 +278,47 @@ public class OrdersFlowTests
         await ApplyAsync(id, new(OrderSignalKind.QuoteIssued, 2, second));
         Assert.That(await ApplyAsync(id, new(OrderSignalKind.ReservationReleased, 1, first)), Is.EqualTo(SignalResult.Obsolete));
         await VerifyStatusAsync(id, "WaitingForApproval");
+        host.Clock.Advance(TimeSpan.FromMinutes(20));
         Assert.That(await ApplyAsync(id, new(OrderSignalKind.ReservationReleased, 2, second)), Is.EqualTo(SignalResult.Applied));
         await VerifyStatusAsync(id, "Finished");
         await PatchAsync(id, "delivery", HttpStatusCode.UnprocessableEntity);
+        await using var database = new NpgsqlConnection(connectionString);
+        Assert.That(await ReadTimelineAsync(database, id),
+            Is.EqualTo(new TimelineRow(openedAt, null, null)));
+    }
+
+    [TestCase("""
+        INSERT INTO public.order_services (order_id, service_id, quantity) VALUES (@Id, @ItemId, 1)
+        """, "order_services_order_id_fkey")]
+    [TestCase("""
+        INSERT INTO public.order_materials (order_id, material_id, quantity) VALUES (@Id, @ItemId, 1)
+        """, "order_materials_order_id_fkey")]
+    public async Task SurveyItemsRequireAnOrderInTheLocalDatabase(string sql, string constraint)
+    {
+        await using var database = new NpgsqlConnection(connectionString);
+        await database.OpenAsync();
+        await using var transaction = await database.BeginTransactionAsync();
+        var error = Assert.ThrowsAsync<PostgresException>(async () =>
+            await database.ExecuteAsync(sql, new { Id = Guid.NewGuid(), ItemId = Guid.NewGuid() }, transaction))!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(error.SqlState, Is.EqualTo(PostgresErrorCodes.ForeignKeyViolation));
+            Assert.That(error.ConstraintName, Is.EqualTo(constraint));
+        });
+    }
+
+    [Test]
+    public async Task HistoryRemainsCorrelatedAfterRemovingTheOperationalRow()
+    {
+        var id = await OpenOrderAsync();
+        await using var database = new NpgsqlConnection(initializerConnectionString);
+        await database.OpenAsync();
+        await using var transaction = await database.BeginTransactionAsync();
+        Assert.That(await database.ExecuteAsync("DELETE FROM orders WHERE id = @Id", new { Id = id }, transaction),
+            Is.EqualTo(1));
+        Assert.That(await database.QuerySingleAsync<string>(
+            "SELECT new_status FROM order_status_history WHERE order_id = @Id AND sequence = 1",
+            new { Id = id }, transaction), Is.EqualTo("Received"));
     }
 
     [Test]
@@ -252,7 +328,7 @@ public class OrdersFlowTests
         await PatchAsync(id, "diagnosis/start", HttpStatusCode.NoContent);
         using var added = await client.PostAsJsonAsync($"/Orders/{id}/services", new { id = ServiceId, value = 1 });
         Assert.That(added.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        await using var database = new NpgsqlConnection(connectionString);
+        await using var database = new NpgsqlConnection(initializerConnectionString);
         await database.ExecuteAsync(
             $"ALTER TABLE order_outbox ADD CONSTRAINT reject_test_order CHECK (order_id <> '{id:D}'::uuid)");
         Guid pendingLock;
@@ -333,7 +409,22 @@ public class OrdersFlowTests
     }
 
     private sealed record HistoryRow(int Sequence, string? PreviousStatus, string NewStatus, DateTime OccurredAt, string Reason, Guid? ChargeId);
-    private sealed record OwnerRow(Guid CustomerId, Guid VehicleId, int QuoteVersion);
+    private sealed record OwnerRow(Guid CustomerId, Guid VehicleId, int QuoteVersion, Guid LockOperationId);
+    private sealed record TimelineRow(DateTime OpenedAt, DateTime? RepairCompletedAt, TimeSpan? Duration);
+
+    private static Task<TimelineRow> ReadTimelineAsync(NpgsqlConnection database, Guid id) =>
+        database.QuerySingleAsync<TimelineRow>("""
+            SELECT opened_at AS "OpenedAt", repair_completed_at AS "RepairCompletedAt", duration
+            FROM order_timeline WHERE order_id = @Id
+            """, new { Id = id });
+
+    private sealed class TestClock : TimeProvider
+    {
+        private DateTimeOffset now = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
+
+        public override DateTimeOffset GetUtcNow() => now;
+        public void Advance(TimeSpan duration) => now += duration;
+    }
 
     private sealed class TestHost(string connection) : WebApplicationFactory<Program>
     {
@@ -341,6 +432,7 @@ public class OrdersFlowTests
         internal const string Issuer = "order-tests";
         internal const string Audience = "order-tests";
         internal FakeDependencies Dependencies { get; } = new();
+        internal TestClock Clock { get; } = new();
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
@@ -352,6 +444,8 @@ public class OrdersFlowTests
             {
                 services.RemoveAll<IAttendance>();
                 services.RemoveAll<IReservations>();
+                services.RemoveAll<TimeProvider>();
+                services.AddSingleton<TimeProvider>(Clock);
                 services.AddSingleton<IAttendance>(Dependencies);
                 services.AddSingleton<IReservations>(Dependencies);
             });
