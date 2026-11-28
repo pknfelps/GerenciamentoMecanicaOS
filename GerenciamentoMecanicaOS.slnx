@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/GerenciamentoMecanicaOS/GerenciamentoMecanicaOS.csproj" />
+    <Project Path="src/GerenciamentoMecanicaOS.Compositor/GerenciamentoMecanicaOS.Compositor.csproj" />
+  </Folder>
+  <Folder Name="/testes/">
+    <Project Path="tests/GerenciamentoMecanicaOS.Tests/GerenciamentoMecanicaOS.Tests.csproj" />
+    <Project Path="tests/GerenciamentoMecanicaOS.Compositor.Tests/GerenciamentoMecanicaOS.Compositor.Tests.csproj" />
+  </Folder>
+</Solution>

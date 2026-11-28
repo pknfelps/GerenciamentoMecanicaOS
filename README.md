@@ -1,2 +1,60 @@
-# GerenciamentoMecanicaOS
-Ciclo operacional das ordens de serviço e compositor de leitura da oficina
+# OS
+
+O serviço é proprietário da abertura, do diagnóstico, do reparo, da entrega e do histórico das ordens. O compositor tem seu próprio executável na mesma solução.
+
+## Build e execução local
+
+Com o SDK do .NET 10, compile a solução e aplique o schema em um database PostgreSQL vazio de OS.
+
+~~~bash
+dotnet build GerenciamentoMecanicaOS.slnx -c Release
+psql -X --set=ON_ERROR_STOP=on --single-transaction --dbname=os --file=sql/Init.sql
+~~~
+
+Configure `ConnectionStrings__DefaultConnection` para o próprio database de OS e `Jwt__Issuer`, `Jwt__Audience` e `Jwt__Key` para a validação atual da identidade do usuário. Use a chave fornecida pelo ambiente.
+
+~~~bash
+dotnet run --project src/GerenciamentoMecanicaOS --no-launch-profile -- --urls http://127.0.0.1:8080
+dotnet run --project src/GerenciamentoMecanicaOS.Compositor --no-launch-profile -- --urls http://127.0.0.1:8081
+~~~
+
+`GET /health/live` verifica o processo de cada aplicação.
+
+## Compositor de leitura
+
+O projeto `GerenciamentoMecanicaOS.Compositor` tem configuração e publicação próprias. Os clientes de leitura usam as bases HTTP de OS, Atendimento, Catálogo e Estoque e Pagamento. Configure `ReadServices__Orders`, `ReadServices__Attendance`, `ReadServices__CatalogStock` e `ReadServices__Payment` com as URLs base HTTPS dos serviços ou endereços HTTP em loopback para testes locais.
+
+~~~bash
+dotnet publish src/GerenciamentoMecanicaOS.Compositor -c Release
+dotnet test tests/GerenciamentoMecanicaOS.Compositor.Tests -c Release
+~~~
+
+Os testes usam respostas HTTP simuladas e dispensam PostgreSQL e Docker. A composição do detalhe, da fila e da busca por placa segue na REQ-02-11. A identidade de serviço nas chamadas HTTP segue na REQ-03.
+
+## Ciclo e rotas de OS
+
+| Operação | Rota e resposta de sucesso |
+| --- | --- |
+| Abrir com UUIDs válidos de cliente ativo e veículo vinculado | `POST /Orders`, `201` |
+| Consultar o andamento como Mechanic ou Customer titular e ativo | `GET /Orders/{id}/status`, `200` |
+| Iniciar diagnóstico | `PATCH /Orders/{id}/diagnosis/start`, `204` |
+| Adicionar ou remover itens | `POST` ou `PATCH` em `/Orders/{id}/services` e `/Orders/{id}/materials`, `200` para inclusão e `204` para remoção |
+| Concluir diagnóstico com levantamento e bloqueio confirmados | `PATCH /Orders/{id}/diagnosis/complete`, `202 WaitingForQuote` |
+| Iniciar ou concluir execução | `PATCH /Orders/{id}/execution/start` e `/Orders/{id}/execution/complete`, `204` |
+| Entregar após confirmação do pagamento | `PATCH /Orders/{id}/delivery`, `204` |
+
+A abertura aceita itens iniciais para o levantamento. A confirmação da reserva ocorre durante o diagnóstico. Uma falha de confirmação preserva a operação pendente e as quantidades anteriores. A retentativa do mecânico reusa o mesmo identificador de operação.
+
+A emissão confirmada muda a ordem para `WaitingForApproval`. A aprovação autoriza o reparo. Uma confirmação de reabertura da reserva retorna a ordem ao diagnóstico. Uma confirmação de liberação por recusa definitiva encerra a ordem em `Finished` com motivo `BudgetRejected`. A conclusão do reparo registra `WaitingForPayment` e `RepairCompleted`. Pagamento confirmado para a versão aprovada habilita a entrega em `WaitingForDelivery`.
+
+O banco guarda UUIDs de cliente e veículo, IDs e quantidades dos itens e as referências técnicas necessárias. O histórico registra transições com sequência, UTC e a referência da cobrança na confirmação financeira. A atualização do estado, do histórico e das mensagens `GenerateQuote` e `RepairCompleted` ocorre em uma transação local.
+
+## Integrações e testes
+
+A REQ-01-03 expõe interfaces de consulta de Atendimento, confirmação de reserva e aplicação de sinais do fluxo. Os adaptadores HTTP, a identidade interna e a publicação e o consumo SQS entram na REQ-03. Enquanto os adaptadores estão indisponíveis, operações que dependem deles retornam `503`.
+
+~~~bash
+dotnet test GerenciamentoMecanicaOS.slnx -c Release
+~~~
+
+Os testes HTTP usam PostgreSQL 16 descartável via Testcontainers e simulam os serviços externos. Para usar PostgreSQL local, aponte `OS_TEST_DB_CONNECTION` para um database descartável e vazio. Os testes inicializam `sql/Init.sql` nesse database.
