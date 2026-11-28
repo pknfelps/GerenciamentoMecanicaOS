@@ -20,6 +20,17 @@ dotnet run --project src/GerenciamentoMecanicaOS.Compositor --no-launch-profile 
 
 `GET /health/live` verifica o processo de cada aplicação.
 
+## Compositor de leitura
+
+O projeto `GerenciamentoMecanicaOS.Compositor` tem configuração e publicação próprias. Os clientes de leitura usam as bases HTTP de OS, Atendimento, Catálogo e Estoque e Pagamento. Configure `ReadServices__Orders`, `ReadServices__Attendance`, `ReadServices__CatalogStock` e `ReadServices__Payment` com as URLs base HTTPS dos serviços ou endereços HTTP em loopback para testes locais.
+
+~~~bash
+dotnet publish src/GerenciamentoMecanicaOS.Compositor -c Release
+dotnet test tests/GerenciamentoMecanicaOS.Compositor.Tests -c Release
+~~~
+
+Os testes usam respostas HTTP simuladas e dispensam PostgreSQL e Docker. A composição do detalhe, da fila e da busca por placa segue na REQ-02-11. A identidade de serviço nas chamadas HTTP segue na REQ-03.
+
 ## Ciclo e rotas de OS
 
 | Operação | Rota e resposta de sucesso |
