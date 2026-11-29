@@ -83,3 +83,9 @@ dotnet run --project src/GerenciamentoMecanicaOS --no-launch-profile -- --resume
 ~~~
 
 Os testes de integração com AWS Emulator usam `SAGA_SQS_TEST_MANIFEST` com o caminho do `endpoints.json` gerado pelo perfil local da Saga em Infraestrutura.
+
+## Consumidor SQS
+
+Ative o consumidor com `Inbox__Enabled=true`, `Inbox__Region` e `Inbox__QueueName`, usando o nome da fila de entrada deste serviço. Quando os dois processos estiverem ativos, configure a mesma região para `Inbox` e `Outbox`.
+
+O consumidor usa long polling e confirma a mensagem após aplicar a transação ou identificar que o evento já foi processado ou superado. Mensagens que aguardam uma etapa e mensagens inválidas seguem a visibilidade e o redrive configurados na fila. Use `SAGA_SQS_TEST_MANIFEST` para testar com o perfil local da Saga.

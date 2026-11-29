@@ -82,3 +82,10 @@ CREATE TABLE order_outbox
 
 CREATE INDEX ix_order_outbox_pending ON order_outbox (next_attempt_at, created_at, message_id)
     WHERE status = 'PENDING';
+
+-- Incoming business IDs remain available for deduplication after delivery.
+CREATE TABLE order_processed_messages (
+    message_id   UUID PRIMARY KEY,
+    order_id     UUID NOT NULL,
+    processed_at TIMESTAMPTZ NOT NULL
+);

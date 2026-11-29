@@ -8,6 +8,8 @@ using System.Text.Json;
 using Dapper;
 using GerenciamentoMecanicaOS.Application;
 using GerenciamentoMecanicaOS.Domain;
+using GerenciamentoMecanicaOS.Infrastructure.Messaging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -418,6 +420,98 @@ public class OrdersFlowTests
             "SELECT COUNT(*) FROM order_outbox WHERE order_id = @Id", new { Id = id }), Is.EqualTo(1));
     }
 
+    [Test, Category("AwsEmulator")]
+    public async Task InboxRetriesEarlyApprovalAndRedrivesAnAcknowledgementFailureWithoutRepeatingHistory()
+    {
+        await using var transport = await SagaInboxTransport.OpenAsync("os");
+        using var inbox = new SqsInbox(transport.Client, new("local-os"),
+            host.Services.GetRequiredService<IServiceScopeFactory>(), NullLogger<SqsInbox>.Instance);
+        var id = await OpenOrderAsync([new(ServiceId, 1)]);
+        await PatchAsync(id, "diagnosis/start", HttpStatusCode.NoContent);
+        var reservation = await LockDiagnosisAsync(id);
+        var approvalId = Guid.NewGuid();
+        var issuedId = Guid.NewGuid();
+        var lateId = Guid.NewGuid();
+
+        string Approval() => JsonSerializer.Serialize(new
+        {
+            message_id = approvalId, message_type = "QuoteApproved", schema_version = 1, order_id = id,
+            quote_version = 1, decided_at = DateTimeOffset.UtcNow
+        });
+
+        string Issued(Guid messageId) => JsonSerializer.Serialize(new
+        {
+            message_id = messageId, message_type = "QuoteIssued", schema_version = 1, order_id = id,
+            quote_version = 1, operation_id = reservation, issued_at = DateTimeOffset.UtcNow
+        });
+
+        var approval = Approval();
+        Task<bool> Poll() => inbox.PollOnceAsync(transport.QueueUrl, 1, default);
+        await using var database = new NpgsqlConnection(initializerConnectionString);
+        async Task<long> CountAsync() => await database.ExecuteScalarAsync<long>(
+            "SELECT count(*) FROM order_processed_messages WHERE order_id = @Id", new { Id = id });
+
+        await transport.SendAsync(approval);
+        Assert.That(await Poll(), Is.True);
+        await VerifyStatusAsync(id, "WaitingForQuote");
+        Assert.That(await CountAsync(), Is.Zero);
+
+        using (var scope = host.Services.CreateScope())
+            Assert.That(await scope.ServiceProvider.GetRequiredService<IInboxHandler>().HandleAsync(Issued(issuedId), default), Is.True);
+        Assert.That(await Poll(), Is.True);
+        Assert.That(await Poll(), Is.False);
+        await VerifyStatusAsync(id, "WaitingForExecution");
+        Assert.That(await CountAsync(), Is.EqualTo(2));
+
+        await transport.SendAsync(Issued(lateId));
+        Assert.That(await Poll(), Is.True);
+        Assert.That(await Poll(), Is.False);
+        Assert.That(await CountAsync(), Is.EqualTo(3));
+        await transport.VerifyRedriveAsync(approval, approvalId, Poll);
+        Assert.That(await CountAsync(), Is.EqualTo(3));
+        Assert.That(await database.ExecuteScalarAsync<long>(
+            "SELECT count(*) FROM order_status_history WHERE order_id = @Id AND reason = 'QuoteApproved'", new { Id = id }),
+            Is.EqualTo(1));
+        await VerifyStatusAsync(id, "WaitingForExecution");
+    }
+
+    [Test]
+    public async Task InboxReceiptAndTransitionRollBackTogether()
+    {
+        var order = await OpenOrderAsync([new(ServiceId, 1)]);
+        await PatchAsync(order, "diagnosis/start", HttpStatusCode.NoContent);
+        var reservation = await LockDiagnosisAsync(order);
+        var message = Guid.NewGuid();
+        var body = JsonSerializer.Serialize(new
+        {
+            message_id = message, message_type = "QuoteIssued", schema_version = 1,
+            order_id = order, quote_version = 1, operation_id = reservation, issued_at = DateTimeOffset.UtcNow
+        });
+        await using var database = new NpgsqlConnection(initializerConnectionString);
+        await database.ExecuteAsync(
+            $"ALTER TABLE order_status_history ADD CONSTRAINT reject_inbox_transition CHECK (order_id <> '{order:D}'::uuid OR reason <> 'QuoteIssued')");
+        using var scope = host.Services.CreateScope();
+        var handler = scope.ServiceProvider.GetRequiredService<IInboxHandler>();
+        long receiptCount = -1;
+        try
+        {
+            var failure = Assert.ThrowsAsync<PostgresException>(async () => await handler.HandleAsync(body, default))!;
+            Assert.That(failure.ConstraintName, Is.EqualTo("reject_inbox_transition"));
+            receiptCount = await database.ExecuteScalarAsync<long>(
+                "SELECT count(*) FROM order_processed_messages WHERE message_id = @Id", new { Id = message });
+            await VerifyStatusAsync(order, "WaitingForQuote");
+        }
+        finally
+        {
+            await database.ExecuteAsync("ALTER TABLE order_status_history DROP CONSTRAINT reject_inbox_transition");
+        }
+        Assert.That(receiptCount, Is.Zero);
+        Assert.That(await handler.HandleAsync(body, default), Is.True);
+        await VerifyStatusAsync(order, "WaitingForApproval");
+        Assert.That(await database.ExecuteScalarAsync<long>(
+            "SELECT count(*) FROM order_processed_messages WHERE message_id = @Id", new { Id = message }), Is.EqualTo(1));
+    }
+
     private async Task<Guid> OpenOrderAsync(OrderItem[]? services = null)
     {
         using var response = await client.PostAsJsonAsync("/Orders", new
@@ -514,6 +608,7 @@ public class OrdersFlowTests
             }
             builder.ConfigureServices(services =>
             {
+                services.AddScoped<IInboxHandler, OrderInboxHandler>();
                 if (attendance is null)
                 {
                     services.RemoveAll<IAttendance>();
