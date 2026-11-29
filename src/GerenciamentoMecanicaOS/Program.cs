@@ -38,8 +38,30 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<IOrderStore, PostgreSqlOrderStore>();
 builder.Services.AddScoped<OrdersService>();
 builder.Services.AddSingleton<UnavailableOrderDependencies>();
-builder.Services.AddSingleton<IAttendance>(services => services.GetRequiredService<UnavailableOrderDependencies>());
 builder.Services.AddSingleton<IReservations>(services => services.GetRequiredService<UnavailableOrderDependencies>());
+
+var attendanceUrl = configuration["Attendance:BaseUrl"];
+var attendanceTokenFile = configuration["Attendance:ServiceAccountTokenFile"];
+if (string.IsNullOrWhiteSpace(attendanceUrl) && string.IsNullOrWhiteSpace(attendanceTokenFile))
+{
+    builder.Services.AddSingleton<IAttendance>(services => services.GetRequiredService<UnavailableOrderDependencies>());
+}
+else
+{
+    if (!Uri.TryCreate(attendanceUrl, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ||
+        uri.UserInfo.Length > 0 || uri.Query.Length > 0 || uri.Fragment.Length > 0 ||
+        string.IsNullOrWhiteSpace(attendanceTokenFile) || !Path.IsPathFullyQualified(attendanceTokenFile))
+        throw new InvalidOperationException("Atendimento exige URL HTTPS e caminho absoluto do token de ServiceAccount.");
+
+    var baseAddress = new UriBuilder(uri) { Path = uri.AbsolutePath.TrimEnd('/') + "/" }.Uri;
+    builder.Services.AddHttpClient("Attendance", http =>
+    {
+        http.BaseAddress = baseAddress;
+        http.Timeout = TimeSpan.FromSeconds(2);
+    })
+        .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+        .AddTypedClient<IAttendance>((http, _) => new AttendanceHttpClient(http, attendanceTokenFile));
+}
 
 var app = builder.Build();
 app.UseMiddleware<OrderProblemMiddleware>();

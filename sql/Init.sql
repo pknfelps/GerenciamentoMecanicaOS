@@ -41,6 +41,22 @@ CREATE TABLE order_status_history
     UNIQUE (order_id, sequence)
 );
 
+-- Dates and duration are derived from operational transitions.
+CREATE VIEW order_timeline AS
+SELECT
+    order_id,
+    opened_at,
+    repair_completed_at,
+    repair_completed_at - opened_at AS duration
+FROM (
+    SELECT
+        order_id,
+        MIN(occurred_at) FILTER (WHERE sequence = 1 AND new_status = 'Received') AS opened_at,
+        MIN(occurred_at) FILTER (WHERE reason = 'ServiceCompleted') AS repair_completed_at
+    FROM order_status_history
+    GROUP BY order_id
+) AS dates;
+
 -- A technical request is retained until its reservation outcome is known.
 CREATE TABLE order_reservation_operations
 (

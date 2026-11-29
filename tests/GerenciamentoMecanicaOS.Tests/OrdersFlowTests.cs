@@ -27,6 +27,7 @@ public class OrdersFlowTests
     private static readonly Guid ServiceId = Guid.Parse("75ba280a-09ed-453e-a84b-af8a22f3ab2f");
     private static readonly Guid MaterialId = Guid.Parse("50353b80-1e11-40b7-b884-7b8952458ab5");
     private PostgreSqlContainer? postgres;
+    private string initializerConnectionString = null!;
     private string connectionString = null!;
     private TestHost host = null!;
     private HttpClient client = null!;
@@ -37,14 +38,14 @@ public class OrdersFlowTests
         var externalConnection = Environment.GetEnvironmentVariable("OS_TEST_DB_CONNECTION");
         if (string.IsNullOrWhiteSpace(externalConnection))
         {
-            postgres = new PostgreSqlBuilder("postgres:16").WithDatabase("os_tests").Build();
+            postgres = new PostgreSqlBuilder("postgres:16.15").WithDatabase("os_tests").Build();
             await postgres.StartAsync();
-            connectionString = postgres.GetConnectionString();
+            initializerConnectionString = postgres.GetConnectionString();
         }
         else
-            connectionString = externalConnection;
+            initializerConnectionString = externalConnection;
 
-        await using var connection = new NpgsqlConnection(connectionString);
+        await using var connection = new NpgsqlConnection(initializerConnectionString);
         await connection.OpenAsync();
         await using var transaction = await connection.BeginTransactionAsync();
         var count = await connection.ExecuteScalarAsync<long>(
@@ -52,6 +53,26 @@ public class OrdersFlowTests
         Assert.That(count, Is.Zero, "Use um database PostgreSQL descartável e vazio.");
         await connection.ExecuteAsync(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Init.sql")),
             transaction: transaction);
+
+        var applicationConnection = Environment.GetEnvironmentVariable("OS_TEST_APP_DB_CONNECTION");
+        if (postgres is not null)
+        {
+            await connection.ExecuteAsync("CREATE ROLE mecanica_os_app NOLOGIN;", transaction: transaction);
+            applicationConnection = new NpgsqlConnectionStringBuilder(initializerConnectionString)
+            {
+                Options = "-c role=mecanica_os_app"
+            }.ConnectionString;
+        }
+
+        connectionString = initializerConnectionString;
+        if (!string.IsNullOrWhiteSpace(applicationConnection))
+        {
+            await connection.ExecuteAsync(
+                await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "GrantApplicationAccess.sql")),
+                transaction: transaction);
+            connectionString = applicationConnection;
+        }
+
         await transaction.CommitAsync();
     }
 
@@ -80,6 +101,7 @@ public class OrdersFlowTests
     [Test]
     public async Task MechanicCompletesRepairAndDeliveryOnlyAfterTheCorrelatedPayment()
     {
+        var openedAt = host.Clock.GetUtcNow().UtcDateTime;
         var id = await OpenOrderAsync();
 
         await PatchAsync(id, "diagnosis/start", HttpStatusCode.NoContent);
@@ -97,18 +119,26 @@ public class OrdersFlowTests
         await PatchAsync(id, "execution/start", HttpStatusCode.UnprocessableEntity);
         Assert.That(await ApplyAsync(id, new(OrderSignalKind.QuoteApproved, 1)), Is.EqualTo(SignalResult.Applied));
         await PatchAsync(id, "execution/start", HttpStatusCode.NoContent);
+
+        await using var database = new NpgsqlConnection(connectionString);
+        Assert.That(await ReadTimelineAsync(database, id), Is.EqualTo(new TimelineRow(openedAt, null, null)));
+        var repairDuration = TimeSpan.FromMinutes(35);
+        host.Clock.Advance(repairDuration);
+        var repairCompletedAt = host.Clock.GetUtcNow().UtcDateTime;
         await PatchAsync(id, "execution/complete", HttpStatusCode.NoContent);
         await VerifyStatusAsync(id, "WaitingForPayment");
         await PatchAsync(id, "delivery", HttpStatusCode.UnprocessableEntity);
 
+        host.Clock.Advance(TimeSpan.FromMinutes(5));
         var chargeId = Guid.NewGuid();
         Assert.That(await ApplyAsync(id, new(OrderSignalKind.PaymentConfirmed, 2, ChargeId: chargeId)), Is.EqualTo(SignalResult.Obsolete));
         Assert.That(await ApplyAsync(id, new(OrderSignalKind.PaymentConfirmed, 1, ChargeId: chargeId)), Is.EqualTo(SignalResult.Applied));
         Assert.That(await ApplyAsync(id, new(OrderSignalKind.PaymentConfirmed, 1, ChargeId: chargeId)), Is.EqualTo(SignalResult.Obsolete));
         await PatchAsync(id, "delivery", HttpStatusCode.NoContent);
         await VerifyStatusAsync(id, "Delivered");
+        Assert.That(await ReadTimelineAsync(database, id),
+            Is.EqualTo(new TimelineRow(openedAt, repairCompletedAt, repairDuration)));
 
-        await using var database = new NpgsqlConnection(connectionString);
         var history = (await database.QueryAsync<HistoryRow>("""
             SELECT sequence, previous_status AS "PreviousStatus", new_status AS "NewStatus",
                 occurred_at AS "OccurredAt", reason, charge_id AS "ChargeId"
@@ -117,9 +147,14 @@ public class OrdersFlowTests
         var messages = (await database.QueryAsync<string>(
             "SELECT payload::text FROM order_outbox WHERE order_id = @Id ORDER BY created_at", new { Id = id })).ToArray();
         var ownership = await database.QuerySingleAsync<OwnerRow>("""
-            SELECT customer_id AS "CustomerId", vehicle_id AS "VehicleId", approved_quote_version AS "QuoteVersion"
+            SELECT customer_id AS "CustomerId", vehicle_id AS "VehicleId", approved_quote_version AS "QuoteVersion",
+                lock_operation_id AS "LockOperationId"
             FROM orders WHERE id = @Id
             """, new { Id = id });
+        var services = await database.QueryAsync<OrderItem>(
+            "SELECT service_id AS id, quantity FROM order_services WHERE order_id = @Id", new { Id = id });
+        var materials = await database.QueryAsync<OrderItem>(
+            "SELECT material_id AS id, quantity FROM order_materials WHERE order_id = @Id", new { Id = id });
         Assert.Multiple(() =>
         {
             Assert.That(history.Select(row => row.Sequence), Is.EqualTo(Enumerable.Range(1, 9)));
@@ -133,7 +168,9 @@ public class OrdersFlowTests
             Assert.That(history.Select(row => row.OccurredAt), Is.Ordered);
             Assert.That(history.Single(row => row.Reason == "PaymentConfirmed").ChargeId, Is.EqualTo(chargeId));
             Assert.That(history.Single(row => row.Reason == "ServiceCompleted").NewStatus, Is.EqualTo("WaitingForPayment"));
-            Assert.That(ownership, Is.EqualTo(new OwnerRow(CustomerId, VehicleId, 1)));
+            Assert.That(ownership, Is.EqualTo(new OwnerRow(CustomerId, VehicleId, 1, operation)));
+            Assert.That(services, Is.EqualTo(new[] { new OrderItem(ServiceId, 2) }));
+            Assert.That(materials, Is.EqualTo(new[] { new OrderItem(MaterialId, 1) }));
             Assert.That(messages, Has.Length.EqualTo(2));
         });
         using var quote = JsonDocument.Parse(messages[0]);
@@ -180,6 +217,72 @@ public class OrdersFlowTests
         Assert.That(deleted.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
     }
 
+    [TestCase("valid", HttpStatusCode.Created, 2)]
+    [TestCase("missing-customer", HttpStatusCode.NotFound, 1)]
+    [TestCase("inactive-customer", HttpStatusCode.Forbidden, 1)]
+    [TestCase("missing-vehicle", HttpStatusCode.NotFound, 2)]
+    [TestCase("wrong-owner", HttpStatusCode.BadRequest, 2)]
+    [TestCase("wrong-customer-id", HttpStatusCode.ServiceUnavailable, 1)]
+    [TestCase("wrong-vehicle-id", HttpStatusCode.ServiceUnavailable, 2)]
+    [TestCase("invalid-customer-body", HttpStatusCode.ServiceUnavailable, 1)]
+    [TestCase("upstream-failure", HttpStatusCode.ServiceUnavailable, 1)]
+    [TestCase("upstream-unauthorized", HttpStatusCode.ServiceUnavailable, 1)]
+    [TestCase("upstream-timeout", HttpStatusCode.ServiceUnavailable, 1)]
+    [TestCase("missing-token-file", HttpStatusCode.ServiceUnavailable, 0)]
+    public async Task OpeningValidatesAttendanceHttpResponsesBeforeWriting(string scenario, HttpStatusCode expected, int calls)
+    {
+        var customerId = Guid.NewGuid();
+        var vehicleId = Guid.NewGuid();
+        var transport = new AttendanceTransport(customerId, vehicleId, scenario);
+        var tokenFile = Path.GetTempFileName();
+        try
+        {
+            if (scenario == "missing-token-file")
+                File.Delete(tokenFile);
+            else
+                await File.WriteAllTextAsync(tokenFile, AttendanceTransport.ProjectedToken + "\n");
+
+            using var httpHost = new TestHost(connectionString, transport, tokenFile);
+            using var httpClient = httpHost.CreateClient();
+            httpClient.DefaultRequestHeaders.Authorization = client.DefaultRequestHeaders.Authorization;
+            await using var database = new NpgsqlConnection(connectionString);
+            var ordersBefore = await database.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM orders");
+            using var response = await httpClient.PostAsJsonAsync("/Orders", new { customerId, vehicleId });
+            Assert.That(response.StatusCode, Is.EqualTo(expected), await response.Content.ReadAsStringAsync());
+
+            var expectedCalls = new[] { $"/Customers?id={customerId:D}", $"/Vehicles?id={vehicleId:D}" }.Take(calls);
+            Assert.That(transport.Requests, Is.EqualTo(expectedCalls));
+
+            var ordersAfter = await database.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM orders");
+            Assert.That(ordersAfter - ordersBefore, Is.EqualTo(expected == HttpStatusCode.Created ? 1L : 0L));
+            var orders = (await database.QueryAsync<Guid>("""
+                SELECT id FROM orders WHERE customer_id = @CustomerId AND vehicle_id = @VehicleId
+                """, new { CustomerId = customerId, VehicleId = vehicleId })).ToArray();
+            if (expected != HttpStatusCode.Created)
+            {
+                Assert.That(orders, Is.Empty);
+                var detail = scenario switch
+                {
+                    "missing-customer" => "Cliente não encontrado",
+                    "inactive-customer" => "O cliente precisa estar ativo para abrir uma ordem",
+                    "missing-vehicle" => "Veículo não encontrado",
+                    "wrong-owner" => "O veículo informado não pertence ao cliente",
+                    _ => "Integração com Atendimento indisponível."
+                };
+                using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                Assert.That(problem.RootElement.GetProperty("detail").GetString(), Is.EqualTo(detail));
+                return;
+            }
+
+            using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            Assert.That(orders, Is.EqualTo(new[] { body.RootElement.GetProperty("id").GetGuid() }));
+        }
+        finally
+        {
+            File.Delete(tokenFile);
+        }
+    }
+
     [Test]
     public async Task ManualRetryReusesPendingAdjustmentAndKeepsOriginalItemsUntilConfirmation()
     {
@@ -223,6 +326,7 @@ public class OrdersFlowTests
     [Test]
     public async Task RevisionOnlyReturnsToDiagnosisAfterReopeningAndRejectionRequiresRelease()
     {
+        var openedAt = host.Clock.GetUtcNow().UtcDateTime;
         var id = await OpenOrderAsync([new(ServiceId, 1)]);
         Assert.That(host.Dependencies.Operations, Is.Empty);
         await PatchAsync(id, "diagnosis/start", HttpStatusCode.NoContent);
@@ -240,9 +344,47 @@ public class OrdersFlowTests
         await ApplyAsync(id, new(OrderSignalKind.QuoteIssued, 2, second));
         Assert.That(await ApplyAsync(id, new(OrderSignalKind.ReservationReleased, 1, first)), Is.EqualTo(SignalResult.Obsolete));
         await VerifyStatusAsync(id, "WaitingForApproval");
+        host.Clock.Advance(TimeSpan.FromMinutes(20));
         Assert.That(await ApplyAsync(id, new(OrderSignalKind.ReservationReleased, 2, second)), Is.EqualTo(SignalResult.Applied));
         await VerifyStatusAsync(id, "Finished");
         await PatchAsync(id, "delivery", HttpStatusCode.UnprocessableEntity);
+        await using var database = new NpgsqlConnection(connectionString);
+        Assert.That(await ReadTimelineAsync(database, id),
+            Is.EqualTo(new TimelineRow(openedAt, null, null)));
+    }
+
+    [TestCase("""
+        INSERT INTO public.order_services (order_id, service_id, quantity) VALUES (@Id, @ItemId, 1)
+        """, "order_services_order_id_fkey")]
+    [TestCase("""
+        INSERT INTO public.order_materials (order_id, material_id, quantity) VALUES (@Id, @ItemId, 1)
+        """, "order_materials_order_id_fkey")]
+    public async Task SurveyItemsRequireAnOrderInTheLocalDatabase(string sql, string constraint)
+    {
+        await using var database = new NpgsqlConnection(connectionString);
+        await database.OpenAsync();
+        await using var transaction = await database.BeginTransactionAsync();
+        var error = Assert.ThrowsAsync<PostgresException>(async () =>
+            await database.ExecuteAsync(sql, new { Id = Guid.NewGuid(), ItemId = Guid.NewGuid() }, transaction))!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(error.SqlState, Is.EqualTo(PostgresErrorCodes.ForeignKeyViolation));
+            Assert.That(error.ConstraintName, Is.EqualTo(constraint));
+        });
+    }
+
+    [Test]
+    public async Task HistoryRemainsCorrelatedAfterRemovingTheOperationalRow()
+    {
+        var id = await OpenOrderAsync();
+        await using var database = new NpgsqlConnection(initializerConnectionString);
+        await database.OpenAsync();
+        await using var transaction = await database.BeginTransactionAsync();
+        Assert.That(await database.ExecuteAsync("DELETE FROM orders WHERE id = @Id", new { Id = id }, transaction),
+            Is.EqualTo(1));
+        Assert.That(await database.QuerySingleAsync<string>(
+            "SELECT new_status FROM order_status_history WHERE order_id = @Id AND sequence = 1",
+            new { Id = id }, transaction), Is.EqualTo("Received"));
     }
 
     [Test]
@@ -252,7 +394,7 @@ public class OrdersFlowTests
         await PatchAsync(id, "diagnosis/start", HttpStatusCode.NoContent);
         using var added = await client.PostAsJsonAsync($"/Orders/{id}/services", new { id = ServiceId, value = 1 });
         Assert.That(added.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-        await using var database = new NpgsqlConnection(connectionString);
+        await using var database = new NpgsqlConnection(initializerConnectionString);
         await database.ExecuteAsync(
             $"ALTER TABLE order_outbox ADD CONSTRAINT reject_test_order CHECK (order_id <> '{id:D}'::uuid)");
         Guid pendingLock;
@@ -333,14 +475,31 @@ public class OrdersFlowTests
     }
 
     private sealed record HistoryRow(int Sequence, string? PreviousStatus, string NewStatus, DateTime OccurredAt, string Reason, Guid? ChargeId);
-    private sealed record OwnerRow(Guid CustomerId, Guid VehicleId, int QuoteVersion);
+    private sealed record OwnerRow(Guid CustomerId, Guid VehicleId, int QuoteVersion, Guid LockOperationId);
+    private sealed record TimelineRow(DateTime OpenedAt, DateTime? RepairCompletedAt, TimeSpan? Duration);
 
-    private sealed class TestHost(string connection) : WebApplicationFactory<Program>
+    private static Task<TimelineRow> ReadTimelineAsync(NpgsqlConnection database, Guid id) =>
+        database.QuerySingleAsync<TimelineRow>("""
+            SELECT opened_at AS "OpenedAt", repair_completed_at AS "RepairCompletedAt", duration
+            FROM order_timeline WHERE order_id = @Id
+            """, new { Id = id });
+
+    private sealed class TestClock : TimeProvider
+    {
+        private DateTimeOffset now = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
+
+        public override DateTimeOffset GetUtcNow() => now;
+        public void Advance(TimeSpan duration) => now += duration;
+    }
+
+    private sealed class TestHost(string connection, AttendanceTransport? attendance = null, string? tokenFile = null)
+        : WebApplicationFactory<Program>
     {
         internal const string Key = "order-tests-only-key-with-at-least-32-characters";
         internal const string Issuer = "order-tests";
         internal const string Audience = "order-tests";
         internal FakeDependencies Dependencies { get; } = new();
+        internal TestClock Clock { get; } = new();
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
@@ -348,14 +507,86 @@ public class OrdersFlowTests
             builder.UseSetting("Jwt:Key", Key);
             builder.UseSetting("Jwt:Issuer", Issuer);
             builder.UseSetting("Jwt:Audience", Audience);
+            if (attendance is not null)
+            {
+                builder.UseSetting("Attendance:BaseUrl", "https://atendimento.example.test");
+                builder.UseSetting("Attendance:ServiceAccountTokenFile", tokenFile);
+            }
             builder.ConfigureServices(services =>
             {
-                services.RemoveAll<IAttendance>();
+                if (attendance is null)
+                {
+                    services.RemoveAll<IAttendance>();
+                    services.AddSingleton<IAttendance>(Dependencies);
+                }
+                else
+                    services.AddHttpClient("Attendance").ConfigurePrimaryHttpMessageHandler(() => attendance);
+
                 services.RemoveAll<IReservations>();
-                services.AddSingleton<IAttendance>(Dependencies);
+                services.RemoveAll<TimeProvider>();
+                services.AddSingleton<TimeProvider>(Clock);
                 services.AddSingleton<IReservations>(Dependencies);
             });
         }
+    }
+
+
+    private sealed class AttendanceTransport(Guid customerId, Guid vehicleId, string scenario) : HttpMessageHandler
+    {
+        internal const string ProjectedToken = "test-projected-attendance-token";
+        internal List<string> Requests { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var uri = request.RequestUri!;
+            Requests.Add(uri.PathAndQuery);
+            Assert.Multiple(() =>
+            {
+                Assert.That(request.Method, Is.EqualTo(HttpMethod.Get));
+                Assert.That(uri.GetLeftPart(UriPartial.Authority), Is.EqualTo("https://atendimento.example.test"));
+                Assert.That(request.Headers.Authorization?.Scheme, Is.EqualTo("Bearer"));
+                Assert.That(request.Headers.Authorization?.Parameter, Is.EqualTo(ProjectedToken));
+            });
+
+            if (scenario == "upstream-timeout")
+                return Task.FromException<HttpResponseMessage>(new TaskCanceledException("Simulated HTTP timeout."));
+            if (scenario == "upstream-failure")
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+            if (scenario == "upstream-unauthorized")
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized));
+
+            return Task.FromResult(uri.AbsolutePath == "/Customers" ? CustomerResponse() : VehicleResponse());
+        }
+
+        private HttpResponseMessage CustomerResponse() => scenario switch
+        {
+            "missing-customer" => Json(Array.Empty<object>()),
+            "invalid-customer-body" => Json(new[] { new { id = customerId, document = Document } }),
+            _ => Json(new[]
+            {
+                new
+                {
+                    id = scenario == "wrong-customer-id" ? Guid.NewGuid() : customerId,
+                    name = "Cliente de teste", document = Document, phone = "(11) 91234-5678",
+                    email = "cliente@example.invalid", status = scenario == "inactive-customer" ? "Inactive" : "Active"
+                }
+            })
+        };
+
+        private HttpResponseMessage VehicleResponse() => scenario == "missing-vehicle"
+            ? Json(Array.Empty<object>())
+            : Json(new[]
+            {
+                new
+                {
+                    id = scenario == "wrong-vehicle-id" ? Guid.NewGuid() : vehicleId,
+                    customerDocument = scenario == "wrong-owner" ? "111.444.777-35" : Document,
+                    brand = "Marca", model = "Modelo", year = 2025, licensePlate = "ABC1D23"
+                }
+            });
+
+        private static HttpResponseMessage Json<T>(T body) =>
+            new(HttpStatusCode.OK) { Content = JsonContent.Create(body) };
     }
 
     private sealed class FakeDependencies : IAttendance, IReservations

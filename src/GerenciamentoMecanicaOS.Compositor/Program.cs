@@ -1,10 +1,18 @@
+using GerenciamentoMecanicaOS.Compositor;
 using GerenciamentoMecanicaOS.Compositor.Reads;
+using System.Text.Json;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddHealthChecks();
 builder.Services.AddOrderReadClients();
+builder.Services.AddScoped<OrderComposition>();
+builder.Services.AddCompositorIdentity(builder.Configuration);
+builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower);
 
 var app = builder.Build();
+app.UseAuthentication();
+app.UseAuthorization();
+app.MapOrderComposition();
 app.MapHealthChecks("/health/live");
 app.Run();
 

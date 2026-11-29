@@ -2,10 +2,8 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using GerenciamentoMecanicaOS.Compositor.Reads;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Http;
 
 namespace GerenciamentoMecanicaOS.Compositor.Tests;
 
@@ -34,7 +32,7 @@ public sealed class ReadClientsTests
         {
             var url = request.RequestUri!.AbsoluteUri;
             Assert.That(request.Method, Is.EqualTo(HttpMethod.Get));
-            Assert.That(request.Headers.Authorization, Is.Null);
+            Assert.That(request.Headers.Authorization?.Parameter, Is.EqualTo($"test-sa-{request.RequestUri!.Host}"));
             requested.Add(url);
             return Task.FromResult(url switch
             {
@@ -173,35 +171,4 @@ public sealed class ReadClientsTests
     {
         Content = new StringContent(json, Encoding.UTF8, "application/json")
     };
-
-    private sealed class CompositorHost(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send)
-        : WebApplicationFactory<Program>
-    {
-        protected override void ConfigureWebHost(IWebHostBuilder builder)
-        {
-            builder.UseSetting("ReadServices:Orders", "https://os.test");
-            builder.UseSetting("ReadServices:Attendance", "https://atendimento.test");
-            builder.UseSetting("ReadServices:CatalogStock", "https://catalogo-estoque.test");
-            builder.UseSetting("ReadServices:Payment", "https://pagamento.test");
-            builder.ConfigureServices(services => services.AddSingleton<IHttpMessageHandlerBuilderFilter>(new StubHttpFilter(send)));
-        }
-    }
-
-    private sealed class StubHttpFilter(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send)
-        : IHttpMessageHandlerBuilderFilter
-    {
-        public Action<HttpMessageHandlerBuilder> Configure(Action<HttpMessageHandlerBuilder> next) => builder =>
-        {
-            next(builder);
-            builder.PrimaryHandler.Dispose();
-            builder.PrimaryHandler = new StubHttpHandler(send);
-        };
-    }
-
-    private sealed class StubHttpHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send)
-        : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            send(request, cancellationToken);
-    }
 }

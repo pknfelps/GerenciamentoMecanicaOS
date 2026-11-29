@@ -22,11 +22,17 @@ internal static class ReadClientRegistration
                 (address.Scheme != Uri.UriSchemeHttps && !(address.Scheme == Uri.UriSchemeHttp && address.IsLoopback)) ||
                 address.UserInfo.Length != 0 || address.AbsolutePath != "/" ||
                 address.Query.Length != 0 || address.Fragment.Length != 0)
-                throw new InvalidOperationException($"Configure {key} com a URL base HTTPS da API ou HTTP local.");
+                throw new HttpRequestException($"Configure {key} com a URL base HTTPS da API ou HTTP local.");
 
             client.BaseAddress = address;
             client.Timeout = timeout;
         })
-        .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+        .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+        .AddHttpMessageHandler(provider =>
+        {
+            var settings = provider.GetRequiredService<IConfiguration>();
+            var local = Uri.TryCreate(settings[$"ReadServices:{service}"], UriKind.Absolute, out var address) && address.IsLoopback;
+            return new ServiceAccountReadHandler(settings[$"ReadServices:ServiceAccountTokens:{service}"], local);
+        });
     }
 }

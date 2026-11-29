@@ -3,12 +3,16 @@ namespace GerenciamentoMecanicaOS.Compositor.Reads;
 public interface IOrderReader
 {
     Task<OrderReadModel?> FindAsync(Guid orderId, CancellationToken cancellationToken);
+    Task<OrderSummaryReadPage> ListOperationalAsync(int page, int pageSize, CancellationToken cancellationToken);
+    Task<OrderSummaryReadPage> FindByVehicleAsync(Guid vehicleId, int page, int pageSize, CancellationToken cancellationToken);
 }
 
 public interface IAttendanceReader
 {
     Task<CustomerReadModel?> FindCustomerAsync(Guid customerId, CancellationToken cancellationToken);
     Task<VehicleReadModel?> FindVehicleAsync(Guid vehicleId, CancellationToken cancellationToken);
+    Task<VehicleReadModel?> FindVehicleByPlateAsync(string licensePlate, CancellationToken cancellationToken);
+    Task<VehicleLookupReadModel> LookupVehiclesAsync(IReadOnlyList<Guid> vehicleIds, CancellationToken cancellationToken);
 }
 
 public interface IReservationReader
