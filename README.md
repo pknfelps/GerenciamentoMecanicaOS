@@ -32,7 +32,13 @@ dotnet publish src/GerenciamentoMecanicaOS.Compositor -c Release
 dotnet test tests/GerenciamentoMecanicaOS.Compositor.Tests -c Release
 ~~~
 
-Os testes usam respostas HTTP simuladas e dispensam PostgreSQL e Docker. A composição do detalhe, da fila e da busca por placa segue na REQ-02-11. A identidade de serviço nas chamadas HTTP segue na REQ-03.
+O compositor expõe `GET /Orders/{id}/details`, `GET /Orders/operational` e `GET /Orders?vehicleLicensePlate=ABC1D23` ao perfil `Mechanic`. A fila e a busca aceitam `page` e `pageSize`, com página inicial 1 e tamanho padrão 20. O detalhe consulta OS primeiro e complementa em paralelo. Respostas parciais apontam os blocos indisponíveis em `issues`.
+
+Até a integração com o Gateway, configure os mesmos valores de `Jwt__Issuer`, `Jwt__Audience` e `Jwt__Key` do ambiente para validar o usuário na entrada. Configure `ReadServices__ServiceAccountTokens__Orders`, `ReadServices__ServiceAccountTokens__Attendance`, `ReadServices__ServiceAccountTokens__CatalogStock` e `ReadServices__ServiceAccountTokens__Payment` com os caminhos absolutos dos arquivos projetados para cada destinatário. O compositor lê esses tokens a cada chamada.
+
+O compositor espera `GET /internal/orders/operational?page=1&pageSize=20` com a fila já ordenada antes da paginação e `GET /internal/orders?vehicleId=...&page=1&pageSize=20` para a busca por veículo, que inclui ordens encerradas. Ambas devolvem `items`, `page`, `page_size` e `total_count`. A fila usa `POST /internal/vehicles/lookup` para obter as placas da página em uma chamada.
+
+Os testes da composição usam respostas HTTP simuladas e dispensam PostgreSQL e Docker. A exposição das APIs internas, a validação de identidade no receptor e o contexto do Gateway seguem na REQ-03.
 
 ## Ciclo e rotas de OS
 
