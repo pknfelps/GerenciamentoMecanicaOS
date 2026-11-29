@@ -1,0 +1,14 @@
+{
+  "message_id": "00000003-1111-4111-8111-111111111111",
+  "message_type": "SendEmail",
+  "schema_version": 1,
+  "order_id": "21212121-2121-4121-8121-212121212121",
+  "email": {
+    "type": "budget_available",
+    "toName": "Cliente de teste",
+    "toEmail": "cliente@example.invalid",
+    "subject": "Orçamento disponível",
+    "textBody": "A proposta da sua ordem de serviço está disponível.",
+    "htmlBody": "<p>A proposta da sua ordem de serviço está disponível.</p>"
+  }
+}
