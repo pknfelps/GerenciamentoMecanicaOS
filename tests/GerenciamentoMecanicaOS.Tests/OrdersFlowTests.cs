@@ -217,6 +217,72 @@ public class OrdersFlowTests
         Assert.That(deleted.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
     }
 
+    [TestCase("valid", HttpStatusCode.Created, 2)]
+    [TestCase("missing-customer", HttpStatusCode.NotFound, 1)]
+    [TestCase("inactive-customer", HttpStatusCode.Forbidden, 1)]
+    [TestCase("missing-vehicle", HttpStatusCode.NotFound, 2)]
+    [TestCase("wrong-owner", HttpStatusCode.BadRequest, 2)]
+    [TestCase("wrong-customer-id", HttpStatusCode.ServiceUnavailable, 1)]
+    [TestCase("wrong-vehicle-id", HttpStatusCode.ServiceUnavailable, 2)]
+    [TestCase("invalid-customer-body", HttpStatusCode.ServiceUnavailable, 1)]
+    [TestCase("upstream-failure", HttpStatusCode.ServiceUnavailable, 1)]
+    [TestCase("upstream-unauthorized", HttpStatusCode.ServiceUnavailable, 1)]
+    [TestCase("upstream-timeout", HttpStatusCode.ServiceUnavailable, 1)]
+    [TestCase("missing-token-file", HttpStatusCode.ServiceUnavailable, 0)]
+    public async Task OpeningValidatesAttendanceHttpResponsesBeforeWriting(string scenario, HttpStatusCode expected, int calls)
+    {
+        var customerId = Guid.NewGuid();
+        var vehicleId = Guid.NewGuid();
+        var transport = new AttendanceTransport(customerId, vehicleId, scenario);
+        var tokenFile = Path.GetTempFileName();
+        try
+        {
+            if (scenario == "missing-token-file")
+                File.Delete(tokenFile);
+            else
+                await File.WriteAllTextAsync(tokenFile, AttendanceTransport.ProjectedToken + "\n");
+
+            using var httpHost = new TestHost(connectionString, transport, tokenFile);
+            using var httpClient = httpHost.CreateClient();
+            httpClient.DefaultRequestHeaders.Authorization = client.DefaultRequestHeaders.Authorization;
+            await using var database = new NpgsqlConnection(connectionString);
+            var ordersBefore = await database.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM orders");
+            using var response = await httpClient.PostAsJsonAsync("/Orders", new { customerId, vehicleId });
+            Assert.That(response.StatusCode, Is.EqualTo(expected), await response.Content.ReadAsStringAsync());
+
+            var expectedCalls = new[] { $"/Customers?id={customerId:D}", $"/Vehicles?id={vehicleId:D}" }.Take(calls);
+            Assert.That(transport.Requests, Is.EqualTo(expectedCalls));
+
+            var ordersAfter = await database.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM orders");
+            Assert.That(ordersAfter - ordersBefore, Is.EqualTo(expected == HttpStatusCode.Created ? 1L : 0L));
+            var orders = (await database.QueryAsync<Guid>("""
+                SELECT id FROM orders WHERE customer_id = @CustomerId AND vehicle_id = @VehicleId
+                """, new { CustomerId = customerId, VehicleId = vehicleId })).ToArray();
+            if (expected != HttpStatusCode.Created)
+            {
+                Assert.That(orders, Is.Empty);
+                var detail = scenario switch
+                {
+                    "missing-customer" => "Cliente não encontrado",
+                    "inactive-customer" => "O cliente precisa estar ativo para abrir uma ordem",
+                    "missing-vehicle" => "Veículo não encontrado",
+                    "wrong-owner" => "O veículo informado não pertence ao cliente",
+                    _ => "Integração com Atendimento indisponível."
+                };
+                using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                Assert.That(problem.RootElement.GetProperty("detail").GetString(), Is.EqualTo(detail));
+                return;
+            }
+
+            using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            Assert.That(orders, Is.EqualTo(new[] { body.RootElement.GetProperty("id").GetGuid() }));
+        }
+        finally
+        {
+            File.Delete(tokenFile);
+        }
+    }
+
     [Test]
     public async Task ManualRetryReusesPendingAdjustmentAndKeepsOriginalItemsUntilConfirmation()
     {
@@ -426,7 +492,8 @@ public class OrdersFlowTests
         public void Advance(TimeSpan duration) => now += duration;
     }
 
-    private sealed class TestHost(string connection) : WebApplicationFactory<Program>
+    private sealed class TestHost(string connection, AttendanceTransport? attendance = null, string? tokenFile = null)
+        : WebApplicationFactory<Program>
     {
         internal const string Key = "order-tests-only-key-with-at-least-32-characters";
         internal const string Issuer = "order-tests";
@@ -440,16 +507,86 @@ public class OrdersFlowTests
             builder.UseSetting("Jwt:Key", Key);
             builder.UseSetting("Jwt:Issuer", Issuer);
             builder.UseSetting("Jwt:Audience", Audience);
+            if (attendance is not null)
+            {
+                builder.UseSetting("Attendance:BaseUrl", "https://atendimento.example.test");
+                builder.UseSetting("Attendance:ServiceAccountTokenFile", tokenFile);
+            }
             builder.ConfigureServices(services =>
             {
-                services.RemoveAll<IAttendance>();
+                if (attendance is null)
+                {
+                    services.RemoveAll<IAttendance>();
+                    services.AddSingleton<IAttendance>(Dependencies);
+                }
+                else
+                    services.AddHttpClient("Attendance").ConfigurePrimaryHttpMessageHandler(() => attendance);
+
                 services.RemoveAll<IReservations>();
                 services.RemoveAll<TimeProvider>();
                 services.AddSingleton<TimeProvider>(Clock);
-                services.AddSingleton<IAttendance>(Dependencies);
                 services.AddSingleton<IReservations>(Dependencies);
             });
         }
+    }
+
+
+    private sealed class AttendanceTransport(Guid customerId, Guid vehicleId, string scenario) : HttpMessageHandler
+    {
+        internal const string ProjectedToken = "test-projected-attendance-token";
+        internal List<string> Requests { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var uri = request.RequestUri!;
+            Requests.Add(uri.PathAndQuery);
+            Assert.Multiple(() =>
+            {
+                Assert.That(request.Method, Is.EqualTo(HttpMethod.Get));
+                Assert.That(uri.GetLeftPart(UriPartial.Authority), Is.EqualTo("https://atendimento.example.test"));
+                Assert.That(request.Headers.Authorization?.Scheme, Is.EqualTo("Bearer"));
+                Assert.That(request.Headers.Authorization?.Parameter, Is.EqualTo(ProjectedToken));
+            });
+
+            if (scenario == "upstream-timeout")
+                return Task.FromException<HttpResponseMessage>(new TaskCanceledException("Simulated HTTP timeout."));
+            if (scenario == "upstream-failure")
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+            if (scenario == "upstream-unauthorized")
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized));
+
+            return Task.FromResult(uri.AbsolutePath == "/Customers" ? CustomerResponse() : VehicleResponse());
+        }
+
+        private HttpResponseMessage CustomerResponse() => scenario switch
+        {
+            "missing-customer" => Json(Array.Empty<object>()),
+            "invalid-customer-body" => Json(new[] { new { id = customerId, document = Document } }),
+            _ => Json(new[]
+            {
+                new
+                {
+                    id = scenario == "wrong-customer-id" ? Guid.NewGuid() : customerId,
+                    name = "Cliente de teste", document = Document, phone = "(11) 91234-5678",
+                    email = "cliente@example.invalid", status = scenario == "inactive-customer" ? "Inactive" : "Active"
+                }
+            })
+        };
+
+        private HttpResponseMessage VehicleResponse() => scenario == "missing-vehicle"
+            ? Json(Array.Empty<object>())
+            : Json(new[]
+            {
+                new
+                {
+                    id = scenario == "wrong-vehicle-id" ? Guid.NewGuid() : vehicleId,
+                    customerDocument = scenario == "wrong-owner" ? "111.444.777-35" : Document,
+                    brand = "Marca", model = "Modelo", year = 2025, licensePlate = "ABC1D23"
+                }
+            });
+
+        private static HttpResponseMessage Json<T>(T body) =>
+            new(HttpStatusCode.OK) { Content = JsonContent.Create(body) };
     }
 
     private sealed class FakeDependencies : IAttendance, IReservations
