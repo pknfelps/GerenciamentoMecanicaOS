@@ -1,3 +1,4 @@
+using GerenciamentoMecanicaOS.Infrastructure.Authentication;
 using GerenciamentoMecanicaOS.Application;
 using GerenciamentoMecanicaOS.Infrastructure.Messaging;
 using GerenciamentoMecanicaOS.Domain;
@@ -37,7 +38,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
         ClockSkew = TimeSpan.Zero
     };
 });
-builder.Services.AddAuthorization();
+builder.Services.AddWorkloadAuthorization();
 builder.Services.AddControllers();
 builder.Services.AddHealthChecks();
 builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(connection));
