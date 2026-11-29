@@ -1,4 +1,5 @@
 using GerenciamentoMecanicaOS.Application;
+using GerenciamentoMecanicaOS.Infrastructure.Messaging;
 using GerenciamentoMecanicaOS.Domain;
 using GerenciamentoMecanicaOS.Infrastructure;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -6,8 +7,14 @@ using Microsoft.IdentityModel.Tokens;
 using Npgsql;
 using System.Text;
 
-var builder = WebApplication.CreateBuilder(args);
+var resumeOutbox = args is ["--resume-outbox", ..];
+var builder = WebApplication.CreateBuilder(resumeOutbox ? [] : args);
 var configuration = builder.Configuration;
+if (resumeOutbox)
+{
+    Environment.ExitCode = await OutboxRegistration.ResumeAsync(args, configuration);
+    return;
+}
 var connection = configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
 var issuer = configuration["Jwt:Issuer"] ?? throw new InvalidOperationException("JWT issuer not configured.");
@@ -34,6 +41,7 @@ builder.Services.AddAuthorization();
 builder.Services.AddControllers();
 builder.Services.AddHealthChecks();
 builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(connection));
+builder.Services.AddOutbox(configuration);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<IOrderStore, PostgreSqlOrderStore>();
 builder.Services.AddScoped<OrdersService>();
