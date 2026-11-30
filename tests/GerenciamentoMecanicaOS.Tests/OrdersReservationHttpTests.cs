@@ -181,7 +181,7 @@ public partial class OrdersFlowTests
                 Content = JsonContent.Create(new { order_id = orderId, status = "LOCKED",
                     lock_operation_id = matching ? operationId : Guid.NewGuid() })
             });
-        }, HttpMethod.Post);
+        }, [HttpMethod.Post]);
         using var http = new HttpClient(transport) { BaseAddress = new("https://catalog-stock.example.test") };
         var tokenFile = Path.GetTempFileName();
         try
@@ -234,7 +234,7 @@ public partial class OrdersFlowTests
     private sealed record StockHttpCall(Guid OrderId, Guid OperationId, string Path, string Token, JsonElement Body);
 
     private sealed class CatalogStockTransport(Func<StockHttpCall, CancellationToken, Task<HttpResponseMessage>> respond,
-        HttpMethod? method = null)
+        HttpMethod[]? methods = null)
         : HttpMessageHandler
     {
         internal List<StockHttpCall> Calls { get; } = [];
@@ -242,7 +242,7 @@ public partial class OrdersFlowTests
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var uri = request.RequestUri!;
-            Assert.That(request.Method, Is.EqualTo(method ?? HttpMethod.Put));
+            Assert.That(request.Method, Is.AnyOf(methods ?? [HttpMethod.Put]));
             Assert.That(uri.GetLeftPart(UriPartial.Authority), Is.EqualTo("https://catalog-stock.example.test"));
             Assert.That(request.Headers.Authorization?.Scheme, Is.EqualTo("Bearer"));
             var body = await request.Content!.ReadFromJsonAsync<JsonElement>(cancellationToken);
