@@ -8,6 +8,7 @@ using System.Text.Json;
 using Dapper;
 using GerenciamentoMecanicaOS.Application;
 using GerenciamentoMecanicaOS.Domain;
+using GerenciamentoMecanicaOS.Infrastructure;
 using GerenciamentoMecanicaOS.Infrastructure.Messaging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.AspNetCore.Hosting;
@@ -21,7 +22,7 @@ using Testcontainers.PostgreSql;
 namespace GerenciamentoMecanicaOS.Tests;
 
 [NonParallelizable]
-public class OrdersFlowTests
+public partial class OrdersFlowTests
 {
     private const string Document = "529.982.247-25";
     private static readonly Guid CustomerId = Guid.Parse("d4bdf92a-a365-40b2-aeb8-c4e7fe7a6a17");
@@ -586,7 +587,8 @@ public class OrdersFlowTests
         public void Advance(TimeSpan duration) => now += duration;
     }
 
-    private sealed class TestHost(string connection, AttendanceTransport? attendance = null, string? tokenFile = null)
+    private sealed class TestHost(string connection, AttendanceTransport? attendance = null, string? tokenFile = null,
+        HttpMessageHandler? catalogStock = null, string? stockTokenFile = null)
         : WebApplicationFactory<Program>
     {
         internal const string Key = "order-tests-only-key-with-at-least-32-characters";
@@ -606,6 +608,12 @@ public class OrdersFlowTests
                 builder.UseSetting("Attendance:BaseUrl", "https://atendimento.example.test");
                 builder.UseSetting("Attendance:ServiceAccountTokenFile", tokenFile);
             }
+            if (catalogStock is not null)
+            {
+                builder.UseSetting("CatalogStock:BaseUrl", "https://catalog-stock.example.test");
+                builder.UseSetting("CatalogStock:ServiceAccountTokenFile", stockTokenFile);
+            }
+
             builder.ConfigureServices(services =>
             {
                 services.AddScoped<IInboxHandler, OrderInboxHandler>();
@@ -617,10 +625,17 @@ public class OrdersFlowTests
                 else
                     services.AddHttpClient("Attendance").ConfigurePrimaryHttpMessageHandler(() => attendance);
 
-                services.RemoveAll<IReservations>();
+                if (catalogStock is null)
+                {
+                    services.RemoveAll<IReservations>();
+                    services.AddSingleton<IReservations>(Dependencies);
+                }
+                else
+                    services.AddHttpClient(CatalogStockHttpClient.ClientName)
+                        .ConfigurePrimaryHttpMessageHandler(() => catalogStock);
+
                 services.RemoveAll<TimeProvider>();
                 services.AddSingleton<TimeProvider>(Clock);
-                services.AddSingleton<IReservations>(Dependencies);
             });
         }
     }

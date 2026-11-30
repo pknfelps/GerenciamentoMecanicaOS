@@ -62,7 +62,9 @@ O banco guarda UUIDs de cliente e veículo, IDs e quantidades dos itens e as ref
 
 OS consulta `GET /Customers?id=...` e `GET /Vehicles?id=...` separadamente antes de gravar a ordem. Configure `Attendance__BaseUrl` com o endereço HTTPS de Atendimento e `Attendance__ServiceAccountTokenFile` com o arquivo do token projetado para a audiência de Atendimento. OS lê o arquivo a cada chamada para acompanhar a rotação. Uma lista vazia representa cadastro ausente. Falhas na consulta ou respostas incompatíveis com o cadastro solicitado retornam `503`.
 
-A validação do token no receptor e os contratos internos seguem na REQ-03. A integração com Catálogo e Estoque e a publicação e o consumo SQS também fazem parte dessa etapa.
+Configure `CatalogStock__BaseUrl` com a URL base HTTPS de Catálogo e Estoque e `CatalogStock__ServiceAccountTokenFile` com o caminho absoluto do token projetado para a audiência `mecanica:catalogo-estoque`. Use a ServiceAccount de OS. As chamadas leem o token a cada envio e têm timeout de dois segundos.
+
+O ajuste envia a composição final pela rota `PUT /internal/reservations/{order_id}`. A OS grava a pendência antes da chamada e confirma as quantidades após validar a resposta. Uma recusa de negócio confirmada encerra a pendência e é devolvida com o código e o motivo. Timeout ou resposta inconclusiva retorna `504` e preserva as quantidades anteriores. O mecânico retoma a operação repetindo a mesma requisição de edição.
 
 ~~~bash
 dotnet test GerenciamentoMecanicaOS.slnx -c Release

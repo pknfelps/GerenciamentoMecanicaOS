@@ -106,7 +106,8 @@ public sealed class OrdersService(IOrderStore store, IAttendance attendance, IRe
 
         await ChangeAsync(orderId, order => order.ApplyReservation(pending.OperationId, result.Confirmed), cancellationToken);
         if (!result.Confirmed)
-            throw new OrderFailure(result.Rejection!.Value, "A operação foi recusada por Catálogo e Estoque", result.Code);
+            throw new OrderFailure(result.Rejection!.Value,
+                result.Detail ?? "A operação foi recusada por Catálogo e Estoque", result.Code);
     }
 
     private static OrderFailure PendingConfirmation() =>

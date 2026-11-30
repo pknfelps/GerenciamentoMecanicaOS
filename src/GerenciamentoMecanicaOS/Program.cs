@@ -49,7 +49,28 @@ builder.Services.AddScoped<PostgreSqlOrderStore>();
 builder.Services.AddScoped<IOrderStore>(services => services.GetRequiredService<PostgreSqlOrderStore>());
 builder.Services.AddScoped<OrdersService>();
 builder.Services.AddSingleton<UnavailableOrderDependencies>();
-builder.Services.AddSingleton<IReservations>(services => services.GetRequiredService<UnavailableOrderDependencies>());
+var catalogStockUrl = configuration["CatalogStock:BaseUrl"];
+var catalogStockTokenFile = configuration["CatalogStock:ServiceAccountTokenFile"];
+if (string.IsNullOrWhiteSpace(catalogStockUrl) && string.IsNullOrWhiteSpace(catalogStockTokenFile))
+{
+    builder.Services.AddSingleton<IReservations>(services => services.GetRequiredService<UnavailableOrderDependencies>());
+}
+else
+{
+    if (!Uri.TryCreate(catalogStockUrl, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ||
+        uri.UserInfo.Length != 0 || uri.AbsolutePath != "/" || uri.Query.Length != 0 || uri.Fragment.Length != 0 ||
+        string.IsNullOrWhiteSpace(catalogStockTokenFile) || !Path.IsPathFullyQualified(catalogStockTokenFile))
+        throw new InvalidOperationException("Catálogo e Estoque exige URL base HTTPS e caminho absoluto do token de ServiceAccount.");
+
+    builder.Services.AddHttpClient(CatalogStockHttpClient.ClientName, http =>
+    {
+        http.BaseAddress = uri;
+        http.Timeout = TimeSpan.FromSeconds(2);
+    })
+        .RedactLoggedHeaders(_ => true)
+        .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false, UseProxy = false })
+        .AddTypedClient<IReservations>((http, _) => new CatalogStockHttpClient(http, catalogStockTokenFile));
+}
 
 var attendanceUrl = configuration["Attendance:BaseUrl"];
 var attendanceTokenFile = configuration["Attendance:ServiceAccountTokenFile"];

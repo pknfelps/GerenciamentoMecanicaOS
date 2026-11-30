@@ -7,7 +7,7 @@ public sealed record ReservationRequest(ReservationAction Action, Guid ItemId = 
 public sealed record PendingReservation(
     Guid OperationId, ReservationRequest Request, IReadOnlyList<OrderItem> Services, IReadOnlyList<OrderItem> Materials);
 
-public sealed record ReservationResult(bool Confirmed, OrderFailureKind? Rejection = null, string? Code = null);
+public sealed record ReservationResult(bool Confirmed, OrderFailureKind? Rejection = null, string? Code = null, string? Detail = null);
 
 public interface IReservations
 {
