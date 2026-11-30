@@ -6,7 +6,7 @@ using System.Text.Json;
 
 namespace GerenciamentoMecanicaOS.Infrastructure;
 
-public sealed class PostgreSqlOrderStore(NpgsqlDataSource dataSource, TimeProvider timeProvider) : IOrderStore
+public sealed partial class PostgreSqlOrderStore(NpgsqlDataSource dataSource, TimeProvider timeProvider) : IOrderStore
 {
     private const string StateSql = """
         SELECT id, customer_id AS "CustomerId", vehicle_id AS "VehicleId", status,

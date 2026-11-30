@@ -38,7 +38,9 @@ Até a integração com o Gateway, configure os mesmos valores de `Jwt__Issuer`,
 
 O compositor espera `GET /internal/orders/operational?page=1&pageSize=20` com a fila já ordenada antes da paginação e `GET /internal/orders?vehicleId=...&page=1&pageSize=20` para a busca por veículo, que inclui ordens encerradas. Ambas devolvem `items`, `page`, `page_size` e `total_count`. A fila usa `POST /internal/vehicles/lookup` para obter as placas da página em uma chamada.
 
-Os testes da composição usam respostas HTTP simuladas e dispensam PostgreSQL e Docker. A exposição das APIs internas, a validação de identidade no receptor e o contexto do Gateway seguem na REQ-03.
+Os testes da composição usam respostas HTTP simuladas e dispensam PostgreSQL e Docker.
+
+O [OpenAPI das consultas internas](contracts/http/v1/orders.openapi.yaml) descreve o detalhe, as páginas da fila e da busca por veículo para o Compositor e a consulta de titularidade para Pagamento. A fila mantém as prioridades do legado. WaitingForQuote e WaitingForPayment compartilham a última prioridade. Dentro de cada prioridade, a OS mais antiga aparece primeiro. A busca por veículo exibe as ordens mais recentes primeiro. A duração representa segundos inteiros entre a abertura e a conclusão do reparo.
 
 ## Ciclo e rotas de OS
 

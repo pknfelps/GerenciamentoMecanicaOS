@@ -11,6 +11,8 @@ CREATE TABLE orders
     approved_quote_version INT CHECK (approved_quote_version > 0 AND approved_quote_version = quote_version)
 );
 
+CREATE INDEX ix_orders_vehicle ON orders (vehicle_id);
+
 CREATE TABLE order_services
 (
     order_id   UUID NOT NULL REFERENCES orders (id),
