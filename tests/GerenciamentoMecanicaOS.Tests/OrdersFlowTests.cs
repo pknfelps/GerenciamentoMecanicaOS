@@ -476,6 +476,46 @@ public partial class OrdersFlowTests
         await VerifyStatusAsync(id, "WaitingForExecution");
     }
 
+    [Test, Category("AwsEmulator")]
+    public async Task OnlyTheMatchingQuoteIssuedAdvancesTheOrderOnce()
+    {
+        await using var transport = await SagaInboxTransport.OpenAsync("os");
+        using var inbox = new SqsInbox(transport.Client, new("local-os"),
+            host.Services.GetRequiredService<IServiceScopeFactory>(), NullLogger<SqsInbox>.Instance);
+        var orderId = await OpenOrderAsync([new(ServiceId, 1)]);
+        await PatchAsync(orderId, "diagnosis/start", HttpStatusCode.NoContent);
+        var locked = await LockDiagnosisAsync(orderId);
+        var confirmationId = Guid.NewGuid();
+
+        async Task ProcessAsync(Guid messageId, int version, Guid operationId)
+        {
+            var body = JsonSerializer.Serialize(new
+            {
+                message_id = messageId, message_type = "QuoteIssued", schema_version = 1,
+                order_id = orderId, quote_version = version, operation_id = operationId, issued_at = DateTimeOffset.UtcNow
+            });
+            await transport.SendAsync(body);
+            Assert.That(await inbox.PollOnceAsync(transport.QueueUrl, 1, default), Is.True);
+            Assert.That(await inbox.PollOnceAsync(transport.QueueUrl, 1, default), Is.False);
+        }
+
+        await ProcessAsync(Guid.NewGuid(), 2, locked);
+        await VerifyStatusAsync(orderId, "WaitingForQuote");
+        await ProcessAsync(Guid.NewGuid(), 1, Guid.NewGuid());
+        await VerifyStatusAsync(orderId, "WaitingForQuote");
+
+        await ProcessAsync(confirmationId, 1, locked);
+        await VerifyStatusAsync(orderId, "WaitingForApproval");
+        await ProcessAsync(confirmationId, 1, locked);
+        await ProcessAsync(Guid.NewGuid(), 1, locked);
+        await VerifyStatusAsync(orderId, "WaitingForApproval");
+
+        await using var database = new NpgsqlConnection(connectionString);
+        Assert.That(await database.ExecuteScalarAsync<long>("""
+            SELECT count(*) FROM order_status_history WHERE order_id = @Id AND reason = 'QuoteIssued'
+            """, new { Id = orderId }), Is.EqualTo(1));
+    }
+
     [Test]
     public async Task InboxReceiptAndTransitionRollBackTogether()
     {
