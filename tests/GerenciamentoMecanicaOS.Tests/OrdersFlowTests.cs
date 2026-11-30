@@ -421,6 +421,40 @@ public partial class OrdersFlowTests
             "SELECT COUNT(*) FROM order_outbox WHERE order_id = @Id", new { Id = id }), Is.EqualTo(1));
     }
 
+    [Test]
+    public async Task RepairCompletionRollsBackWithItsOutboxAndCanBeRetried()
+    {
+        var order = await OpenOrderAsync([new(ServiceId, 1)]);
+        await PatchAsync(order, "diagnosis/start", HttpStatusCode.NoContent);
+        var lockId = await LockDiagnosisAsync(order);
+        Assert.That(await ApplyAsync(order, new(OrderSignalKind.QuoteIssued, 1, lockId)), Is.EqualTo(SignalResult.Applied));
+        Assert.That(await ApplyAsync(order, new(OrderSignalKind.QuoteApproved, 1)), Is.EqualTo(SignalResult.Applied));
+        await PatchAsync(order, "execution/start", HttpStatusCode.NoContent);
+
+        await using var database = new NpgsqlConnection(initializerConnectionString);
+        Task<long> CompletionEventsAsync() => database.ExecuteScalarAsync<long>(
+            "SELECT count(*) FROM order_outbox WHERE order_id = @Order AND message_type = 'RepairCompleted'", new { Order = order });
+
+        await database.ExecuteAsync(
+            $"ALTER TABLE order_outbox ADD CONSTRAINT reject_test_repair CHECK (order_id <> '{order:D}'::uuid OR message_type <> 'RepairCompleted')");
+        try
+        {
+            await PatchAsync(order, "execution/complete", HttpStatusCode.ServiceUnavailable);
+            await VerifyStatusAsync(order, "InExecution");
+            Assert.That((await ReadTimelineAsync(database, order)).RepairCompletedAt, Is.Null);
+            Assert.That(await CompletionEventsAsync(), Is.Zero);
+        }
+        finally
+        {
+            await database.ExecuteAsync("ALTER TABLE order_outbox DROP CONSTRAINT reject_test_repair");
+        }
+
+        await PatchAsync(order, "execution/complete", HttpStatusCode.NoContent);
+        await VerifyStatusAsync(order, "WaitingForPayment");
+        Assert.That((await ReadTimelineAsync(database, order)).RepairCompletedAt, Is.Not.Null);
+        Assert.That(await CompletionEventsAsync(), Is.EqualTo(1));
+    }
+
     [Test, Category("AwsEmulator")]
     public async Task InboxRetriesEarlyApprovalAndRedrivesAnAcknowledgementFailureWithoutRepeatingHistory()
     {
