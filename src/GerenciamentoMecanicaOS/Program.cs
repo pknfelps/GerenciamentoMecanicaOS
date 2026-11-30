@@ -3,6 +3,7 @@ using GerenciamentoMecanicaOS.Application;
 using GerenciamentoMecanicaOS.Infrastructure.Messaging;
 using GerenciamentoMecanicaOS.Domain;
 using GerenciamentoMecanicaOS.Infrastructure;
+using GerenciamentoMecanica.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
@@ -26,6 +27,7 @@ if (key is null || key.Length < 32)
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
 {
+    options.Events = new JwtBearerEvents { OnTokenValidated = GatewayUserIdentity.ApplyAsync };
     options.TokenValidationParameters = new TokenValidationParameters
     {
         ValidateIssuer = true,

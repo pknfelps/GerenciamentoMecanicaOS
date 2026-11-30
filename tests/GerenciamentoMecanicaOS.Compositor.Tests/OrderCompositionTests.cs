@@ -362,6 +362,38 @@ public sealed class OrderCompositionTests
             Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
     }
 
+    [TestCase("Mechanic", "Mechanic", "match", HttpStatusCode.OK)]
+    [TestCase("Customer", "Customer", "match", HttpStatusCode.Forbidden)]
+    [TestCase("Customer", "Mechanic", "match", HttpStatusCode.Unauthorized)]
+    [TestCase("Mechanic", "Mechanic", "wrong-id", HttpStatusCode.Unauthorized)]
+    [TestCase("Mechanic", "Mechanic", "duplicate", HttpStatusCode.Unauthorized)]
+    [TestCase("Mechanic", "Mechanic", "id-missing", HttpStatusCode.Unauthorized)]
+    [TestCase(null, "Mechanic", "match", HttpStatusCode.Unauthorized)]
+    public async Task GatewayContextIsCorroboratedAndDownstreamUsesOnlyServiceIdentity(
+        string? jwtRole, string headerRole, string identity, HttpStatusCode expected)
+    {
+        var calls = 0;
+        await using var host = new CompositorHost((request, _) =>
+        {
+            calls++;
+            Assert.That(request.Headers.Authorization?.Parameter, Is.EqualTo("test-sa-os.test"));
+            Assert.That(request.Headers.Contains("X-Mecanica-User-Id"), Is.False);
+            Assert.That(request.Headers.Contains("X-Mecanica-User-Role"), Is.False);
+            return Task.FromResult(Page(1, 20, 0));
+        });
+        using var client = jwtRole is null ? host.CreateClient() : host.CreateActorClient(jwtRole, CustomerId);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/Orders/operational");
+        if (identity != "id-missing")
+            request.Headers.Add("X-Mecanica-User-Id", (identity == "wrong-id" ? VehicleId : CustomerId).ToString("D"));
+        request.Headers.Add("X-Mecanica-User-Role", headerRole);
+        if (identity == "duplicate")
+            request.Headers.Add("x-mecanica-user-role", headerRole);
+
+        using var response = await client.SendAsync(request);
+        Assert.That(response.StatusCode, Is.EqualTo(expected));
+        Assert.That(calls, Is.EqualTo(expected == HttpStatusCode.OK ? 1 : 0));
+    }
+
     [Test]
     public async Task ServiceAccountTokenIsRereadAfterRotation()
     {
