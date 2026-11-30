@@ -462,6 +462,9 @@ public partial class OrdersFlowTests
         Assert.That(await Poll(), Is.True);
         Assert.That(await Poll(), Is.False);
         await VerifyStatusAsync(id, "WaitingForExecution");
+        var approved = await database.QuerySingleAsync<(int Version, Guid LockId)>(
+            "SELECT approved_quote_version, lock_operation_id FROM orders WHERE id = @Id", new { Id = id });
+        Assert.That(approved, Is.EqualTo((1, reservation)));
         Assert.That(await CountAsync(), Is.EqualTo(2));
 
         await transport.SendAsync(Issued(lateId));
@@ -474,6 +477,67 @@ public partial class OrdersFlowTests
             "SELECT count(*) FROM order_status_history WHERE order_id = @Id AND reason = 'QuoteApproved'", new { Id = id }),
             Is.EqualTo(1));
         await VerifyStatusAsync(id, "WaitingForExecution");
+    }
+
+    [TestCase("ReservationReleased", "Finished", "BudgetRejected", false)]
+    [TestCase("ReservationReopened", "InDiagnosis", "ReservationReopened", true)]
+    [Category("AwsEmulator")]
+    public async Task ConfirmationWaitsForQuoteIssuedAndOnlyChangesTheMatchingLockedOrder(
+        string messageType, string expectedStatus, string reason, bool reservationConfirmed)
+    {
+        await using var transport = await SagaInboxTransport.OpenAsync("os");
+        using var inbox = new SqsInbox(transport.Client, new("local-os"),
+            host.Services.GetRequiredService<IServiceScopeFactory>(), NullLogger<SqsInbox>.Instance);
+        var id = await OpenOrderAsync([new(ServiceId, 1)]);
+        await PatchAsync(id, "diagnosis/start", HttpStatusCode.NoContent);
+        var lockId = await LockDiagnosisAsync(id);
+        var confirmationId = Guid.NewGuid();
+
+        string Confirmation(Guid messageId, Guid operationId) => JsonSerializer.Serialize(new
+        {
+            message_id = messageId, message_type = messageType, schema_version = 1, order_id = id,
+            quote_version = 1, lock_operation_id = operationId
+        });
+
+        Task<bool> Poll() => inbox.PollOnceAsync(transport.QueueUrl, 1, default);
+        await using var database = new NpgsqlConnection(initializerConnectionString);
+
+        await transport.SendAsync(Confirmation(Guid.NewGuid(), Guid.NewGuid()));
+        Assert.That(await Poll(), Is.True);
+        Assert.That(await Poll(), Is.False);
+        await VerifyStatusAsync(id, "WaitingForQuote");
+
+        var matching = Confirmation(confirmationId, lockId);
+        await transport.SendAsync(matching);
+        Assert.That(await Poll(), Is.True);
+        await VerifyStatusAsync(id, "WaitingForQuote");
+        Assert.That(await database.ExecuteScalarAsync<bool>(
+            "SELECT EXISTS (SELECT 1 FROM order_processed_messages WHERE message_id = @MessageId)",
+            new { MessageId = confirmationId }), Is.False);
+
+        var issued = JsonSerializer.Serialize(new
+        {
+            message_id = Guid.NewGuid(), message_type = "QuoteIssued", schema_version = 1, order_id = id,
+            quote_version = 1, operation_id = lockId, issued_at = DateTimeOffset.UtcNow
+        });
+        using (var scope = host.Services.CreateScope())
+            Assert.That(await scope.ServiceProvider.GetRequiredService<IInboxHandler>().HandleAsync(issued, default), Is.True);
+        await VerifyStatusAsync(id, "WaitingForApproval");
+
+        Assert.That(await Poll(), Is.True);
+        Assert.That(await Poll(), Is.False);
+        await VerifyStatusAsync(id, expectedStatus);
+        await transport.SendAsync(matching);
+        Assert.That(await Poll(), Is.True);
+        Assert.That(await Poll(), Is.False);
+        await VerifyStatusAsync(id, expectedStatus);
+
+        var reservationState = await database.QuerySingleAsync<(Guid? LockId, bool Confirmed)>(
+            "SELECT lock_operation_id, reservation_confirmed FROM orders WHERE id = @Id", new { Id = id });
+        Assert.That(reservationState, Is.EqualTo(((Guid?)null, reservationConfirmed)));
+        Assert.That(await database.ExecuteScalarAsync<long>(
+            "SELECT count(*) FROM order_status_history WHERE order_id = @Id AND reason = @Reason",
+            new { Id = id, Reason = reason }), Is.EqualTo(1));
     }
 
     [Test, Category("AwsEmulator")]
