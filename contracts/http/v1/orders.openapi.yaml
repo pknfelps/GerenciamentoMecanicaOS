@@ -57,6 +57,41 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '503':
           $ref: '#/components/responses/Unavailable'
+  /internal/orders/{order_id}/payment-state:
+    get:
+      operationId: getInternalOrderPaymentState
+      summary: Consultar o estado da OS para confirmação financeira
+      description: Exclusivo da ServiceAccount de Pagamento. Expõe o estado atual e a versão aprovada.
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+      responses:
+        '200':
+          description: Estado operacional e versão de orçamento aprovada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [order_id, status, approved_quote_version]
+                properties:
+                  order_id:
+                    type: string
+                    format: uuid
+                  status:
+                    type: string
+                  approved_quote_version:
+                    type: integer
+                    minimum: 1
+                    nullable: true
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /internal/orders/operational:
     get:
       operationId: listInternalOperationalOrders

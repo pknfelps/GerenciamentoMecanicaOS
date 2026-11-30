@@ -513,6 +513,50 @@ public partial class OrdersFlowTests
         await VerifyStatusAsync(id, "WaitingForExecution");
     }
 
+    [Test, Category("AwsEmulator")]
+    public async Task PaymentConfirmationFromSqsChecksTheVersionAndUnlocksDeliveryOnce()
+    {
+        await using var transport = await SagaInboxTransport.OpenAsync("os");
+        using var inbox = new SqsInbox(transport.Client, new("local-os"),
+            host.Services.GetRequiredService<IServiceScopeFactory>(), NullLogger<SqsInbox>.Instance);
+        var order = await OpenOrderAsync([new(ServiceId, 1)]);
+        await PatchAsync(order, "diagnosis/start", HttpStatusCode.NoContent);
+        var lockId = await LockDiagnosisAsync(order);
+        await ApplyAsync(order, new(OrderSignalKind.QuoteIssued, 1, lockId));
+        await ApplyAsync(order, new(OrderSignalKind.QuoteApproved, 1));
+        await PatchAsync(order, "execution/start", HttpStatusCode.NoContent);
+        await PatchAsync(order, "execution/complete", HttpStatusCode.NoContent);
+        await PatchAsync(order, "delivery", HttpStatusCode.UnprocessableEntity);
+
+        var charge = Guid.NewGuid();
+        string Confirmation(Guid messageId, int version) => JsonSerializer.Serialize(new
+        {
+            message_id = messageId, message_type = "PaymentConfirmed", schema_version = 1,
+            order_id = order, quote_version = version, charge_id = charge, confirmed_at = DateTimeOffset.UtcNow
+        });
+        Task<bool> Poll() => inbox.PollOnceAsync(transport.QueueUrl, 1, default);
+
+        await transport.SendAsync(Confirmation(Guid.NewGuid(), 2));
+        Assert.That(await Poll(), Is.True);
+        await VerifyStatusAsync(order, "WaitingForPayment");
+
+        var id = Guid.NewGuid();
+        var matching = Confirmation(id, 1);
+        await transport.SendAsync(matching);
+        Assert.That(await Poll(), Is.True);
+        Assert.That(await Poll(), Is.False);
+        await VerifyStatusAsync(order, "WaitingForDelivery");
+        await PatchAsync(order, "delivery", HttpStatusCode.NoContent);
+        await transport.VerifyRedriveAsync(matching, id, Poll);
+        await VerifyStatusAsync(order, "Delivered");
+
+        await using var database = new NpgsqlConnection(initializerConnectionString);
+        var charges = await database.QueryAsync<Guid>(
+            "SELECT charge_id FROM order_status_history WHERE order_id = @Order AND reason = 'PaymentConfirmed'",
+            new { Order = order });
+        Assert.That(charges, Is.EqualTo(new[] { charge }));
+    }
+
     [TestCase("ReservationReleased", "Finished", "BudgetRejected", false)]
     [TestCase("ReservationReopened", "InDiagnosis", "ReservationReopened", true)]
     [Category("AwsEmulator")]

@@ -34,6 +34,15 @@ public sealed class InternalOrdersController(PostgreSqlOrderStore orders) : Cont
         return new JsonResult(owner ?? throw OrderNotFound(), JsonOptions);
     }
 
+    [HttpGet("{order_id}/payment-state")]
+    [Authorize(Policy = WorkloadAuthorization.OrderPaymentStateRead)]
+    public async Task<IActionResult> PaymentState([FromRoute(Name = "order_id")] Guid orderId, CancellationToken cancellationToken)
+    {
+        ValidateId(orderId, "Informe o UUID da OS.");
+        var state = await orders.FindPaymentStateAsync(orderId, cancellationToken);
+        return new JsonResult(state ?? throw OrderNotFound(), JsonOptions);
+    }
+
     [HttpGet("operational")]
     [Authorize(Policy = WorkloadAuthorization.OrderRead)]
     public async Task<IActionResult> Operational(CancellationToken cancellationToken, [FromQuery] int page = 1,

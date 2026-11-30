@@ -62,6 +62,14 @@ public sealed partial class PostgreSqlOrderStore
             """, new { Id = id }, cancellationToken: cancellationToken));
     }
 
+    public async Task<OrderPaymentStateResponse?> FindPaymentStateAsync(Guid id, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        return await connection.QuerySingleOrDefaultAsync<OrderPaymentStateResponse>(new CommandDefinition("""
+            SELECT id AS "OrderId", status, approved_quote_version AS "ApprovedQuoteVersion" FROM orders WHERE id = @Id
+            """, new { Id = id }, cancellationToken: cancellationToken));
+    }
+
     public Task<OrderSummaryPage> ListOperationalAsync(int page, int pageSize, CancellationToken cancellationToken) =>
         ReadPageAsync(OperationalFilter, OperationalSort, null, page, pageSize, cancellationToken);
 

@@ -9,6 +9,7 @@ internal static class WorkloadAuthorization
     private const string WorkloadScheme = WorkloadAuthenticationHandler.SchemeName;
     internal const string OrderRead = "OrderRead";
     internal const string OrderOwnershipRead = "OrderOwnershipRead";
+    internal const string OrderPaymentStateRead = "OrderPaymentStateRead";
     private const string Compositor = "system:serviceaccount:compositor:compositor";
     private const string Payment = "system:serviceaccount:pagamento:pagamento";
 
@@ -29,6 +30,7 @@ internal static class WorkloadAuthorization
         {
             AddWorkloadPolicy(options, OrderRead, Compositor);
             AddWorkloadPolicy(options, OrderOwnershipRead, Payment);
+            AddWorkloadPolicy(options, OrderPaymentStateRead, Payment);
         });
     }
 

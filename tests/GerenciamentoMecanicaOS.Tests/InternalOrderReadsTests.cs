@@ -72,6 +72,14 @@ public partial class OrdersFlowTests
             Assert.That(repaired.GetProperty("repair_completed_at").GetDateTimeOffset(), Is.EqualTo(host.Clock.GetUtcNow()));
             Assert.That(repaired.GetProperty("duration_seconds").GetInt64(), Is.EqualTo(84));
             Assert.That(repaired.GetProperty("approved_quote_version").GetInt32(), Is.EqualTo(1));
+
+            var paymentState = await payment.GetFromJsonAsync<JsonElement>(path + "/payment-state");
+            Assert.That(paymentState.GetProperty("order_id").GetGuid(), Is.EqualTo(id));
+            Assert.That(paymentState.GetProperty("status").GetString(), Is.EqualTo("WaitingForPayment"));
+            Assert.That(paymentState.GetProperty("approved_quote_version").GetInt32(), Is.EqualTo(1));
+            Assert.That(paymentState.EnumerateObject().Count(), Is.EqualTo(3));
+            using var deniedPaymentState = await compositor.GetAsync(path + "/payment-state");
+            Assert.That(deniedPaymentState.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
         }
         finally
         {
