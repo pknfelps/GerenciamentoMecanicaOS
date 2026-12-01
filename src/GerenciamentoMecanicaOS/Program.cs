@@ -1,13 +1,22 @@
+using GerenciamentoMecanicaOS.Infrastructure.Authentication;
 using GerenciamentoMecanicaOS.Application;
+using GerenciamentoMecanicaOS.Infrastructure.Messaging;
 using GerenciamentoMecanicaOS.Domain;
 using GerenciamentoMecanicaOS.Infrastructure;
+using GerenciamentoMecanica.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
 using System.Text;
 
-var builder = WebApplication.CreateBuilder(args);
+var resumeOutbox = args is ["--resume-outbox", ..];
+var builder = WebApplication.CreateBuilder(resumeOutbox ? [] : args);
 var configuration = builder.Configuration;
+if (resumeOutbox)
+{
+    Environment.ExitCode = await OutboxRegistration.ResumeAsync(args, configuration);
+    return;
+}
 var connection = configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
 var issuer = configuration["Jwt:Issuer"] ?? throw new InvalidOperationException("JWT issuer not configured.");
@@ -18,6 +27,7 @@ if (key is null || key.Length < 32)
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
 {
+    options.Events = new JwtBearerEvents { OnTokenValidated = GatewayUserIdentity.ApplyAsync };
     options.TokenValidationParameters = new TokenValidationParameters
     {
         ValidateIssuer = true,
@@ -30,15 +40,39 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
         ClockSkew = TimeSpan.Zero
     };
 });
-builder.Services.AddAuthorization();
+builder.Services.AddWorkloadAuthorization();
 builder.Services.AddControllers();
 builder.Services.AddHealthChecks();
 builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(connection));
+builder.Services.AddOutbox(configuration);
+builder.Services.AddInbox(configuration);
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddScoped<IOrderStore, PostgreSqlOrderStore>();
+builder.Services.AddScoped<PostgreSqlOrderStore>();
+builder.Services.AddScoped<IOrderStore>(services => services.GetRequiredService<PostgreSqlOrderStore>());
 builder.Services.AddScoped<OrdersService>();
 builder.Services.AddSingleton<UnavailableOrderDependencies>();
-builder.Services.AddSingleton<IReservations>(services => services.GetRequiredService<UnavailableOrderDependencies>());
+var catalogStockUrl = configuration["CatalogStock:BaseUrl"];
+var catalogStockTokenFile = configuration["CatalogStock:ServiceAccountTokenFile"];
+if (string.IsNullOrWhiteSpace(catalogStockUrl) && string.IsNullOrWhiteSpace(catalogStockTokenFile))
+{
+    builder.Services.AddSingleton<IReservations>(services => services.GetRequiredService<UnavailableOrderDependencies>());
+}
+else
+{
+    if (!Uri.TryCreate(catalogStockUrl, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ||
+        uri.UserInfo.Length != 0 || uri.AbsolutePath != "/" || uri.Query.Length != 0 || uri.Fragment.Length != 0 ||
+        string.IsNullOrWhiteSpace(catalogStockTokenFile) || !Path.IsPathFullyQualified(catalogStockTokenFile))
+        throw new InvalidOperationException("Catálogo e Estoque exige URL base HTTPS e caminho absoluto do token de ServiceAccount.");
+
+    builder.Services.AddHttpClient(CatalogStockHttpClient.ClientName, http =>
+    {
+        http.BaseAddress = uri;
+        http.Timeout = TimeSpan.FromSeconds(2);
+    })
+        .RedactLoggedHeaders(_ => true)
+        .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false, UseProxy = false })
+        .AddTypedClient<IReservations>((http, _) => new CatalogStockHttpClient(http, catalogStockTokenFile));
+}
 
 var attendanceUrl = configuration["Attendance:BaseUrl"];
 var attendanceTokenFile = configuration["Attendance:ServiceAccountTokenFile"];

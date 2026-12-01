@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SendEmail v1",
+  "type": "object",
+  "description": "OS envia SendEmail para EmailFunction.",
+  "properties": {
+    "message_id": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+      "not": {
+        "const": "00000000-0000-0000-0000-000000000000"
+      }
+    },
+    "message_type": {
+      "const": "SendEmail"
+    },
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "order_id": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+      "not": {
+        "const": "00000000-0000-0000-0000-000000000000"
+      }
+    },
+    "email": {
+      "type": "object",
+      "required": [
+        "type",
+        "toName",
+        "toEmail",
+        "subject",
+        "textBody"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "type": {
+          "enum": [
+            "budget_available",
+            "status_changed"
+          ]
+        },
+        "toName": {
+          "type": "string",
+          "maxLength": 100,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]*$"
+        },
+        "toEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254,
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]*$"
+        },
+        "subject": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 200,
+          "allOf": [
+            {
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]*$"
+            }
+          ]
+        },
+        "textBody": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 32768,
+          "description": "Máximo de 32 KiB em UTF-8."
+        },
+        "htmlBody": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 65536,
+          "description": "Campo opcional. Máximo de 64 KiB em UTF-8."
+        }
+      }
+    }
+  },
+  "required": [
+    "message_id",
+    "message_type",
+    "schema_version",
+    "order_id",
+    "email"
+  ],
+  "additionalProperties": true
+}

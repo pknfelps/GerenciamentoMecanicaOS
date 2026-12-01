@@ -9,3 +9,8 @@ GRANT UPDATE (payload) ON TABLE public.order_reservation_operations
     TO mecanica_os_app;
 GRANT SELECT ON TABLE public.order_timeline
     TO mecanica_os_app;
+
+GRANT UPDATE (status, attempt_count, next_attempt_at, published_at, last_error)
+    ON TABLE public.order_outbox TO mecanica_os_app;
+
+GRANT SELECT, INSERT ON TABLE public.order_processed_messages TO mecanica_os_app;

@@ -113,11 +113,12 @@ public sealed class WorkOrder(
                     reopened ? "ReservationReopened" : "BudgetRejected");
                 break;
             case OrderSignalKind.PaymentConfirmed:
-                if (State.ApprovedQuoteVersion != signal.QuoteVersion || signal.ChargeId is not Guid charge || charge == Guid.Empty)
+                if (signal.ChargeId is not Guid charge || charge == Guid.Empty)
                     return SignalResult.Obsolete;
-                if (State.Status is OrderStatus.WaitingForExecution or OrderStatus.InExecution)
+                if (State.LockOperationId is not null && State.Status is (OrderStatus.WaitingForQuote or
+                    OrderStatus.WaitingForApproval or OrderStatus.WaitingForExecution or OrderStatus.InExecution))
                     return SignalResult.AwaitingPrerequisite;
-                if (State.Status != OrderStatus.WaitingForPayment)
+                if (State.Status != OrderStatus.WaitingForPayment || State.ApprovedQuoteVersion != signal.QuoteVersion)
                     return SignalResult.Obsolete;
                 Move(OrderStatus.WaitingForDelivery, "PaymentConfirmed", charge);
                 break;

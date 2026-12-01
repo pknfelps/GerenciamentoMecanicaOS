@@ -38,7 +38,9 @@ Até a integração com o Gateway, configure os mesmos valores de `Jwt__Issuer`,
 
 O compositor espera `GET /internal/orders/operational?page=1&pageSize=20` com a fila já ordenada antes da paginação e `GET /internal/orders?vehicleId=...&page=1&pageSize=20` para a busca por veículo, que inclui ordens encerradas. Ambas devolvem `items`, `page`, `page_size` e `total_count`. A fila usa `POST /internal/vehicles/lookup` para obter as placas da página em uma chamada.
 
-Os testes da composição usam respostas HTTP simuladas e dispensam PostgreSQL e Docker. A exposição das APIs internas, a validação de identidade no receptor e o contexto do Gateway seguem na REQ-03.
+Os testes da composição usam respostas HTTP simuladas e dispensam PostgreSQL e Docker.
+
+O [OpenAPI das consultas internas](contracts/http/v1/orders.openapi.yaml) descreve o detalhe, as páginas da fila e da busca por veículo para o Compositor e a consulta de titularidade para Pagamento. A fila mantém as prioridades do legado. WaitingForQuote e WaitingForPayment compartilham a última prioridade. Dentro de cada prioridade, a OS mais antiga aparece primeiro. A busca por veículo exibe as ordens mais recentes primeiro. A duração representa segundos inteiros entre a abertura e a conclusão do reparo.
 
 ## Ciclo e rotas de OS
 
@@ -62,10 +64,32 @@ O banco guarda UUIDs de cliente e veículo, IDs e quantidades dos itens e as ref
 
 OS consulta `GET /Customers?id=...` e `GET /Vehicles?id=...` separadamente antes de gravar a ordem. Configure `Attendance__BaseUrl` com o endereço HTTPS de Atendimento e `Attendance__ServiceAccountTokenFile` com o arquivo do token projetado para a audiência de Atendimento. OS lê o arquivo a cada chamada para acompanhar a rotação. Uma lista vazia representa cadastro ausente. Falhas na consulta ou respostas incompatíveis com o cadastro solicitado retornam `503`.
 
-A validação do token no receptor e os contratos internos seguem na REQ-03. A integração com Catálogo e Estoque e a publicação e o consumo SQS também fazem parte dessa etapa.
+Configure `CatalogStock__BaseUrl` com a URL base HTTPS de Catálogo e Estoque e `CatalogStock__ServiceAccountTokenFile` com o caminho absoluto do token projetado para a audiência `mecanica:catalogo-estoque`. Use a ServiceAccount de OS. As chamadas leem o token a cada envio e têm timeout de dois segundos.
+
+O ajuste envia a composição final pela rota `PUT /internal/reservations/{order_id}`. A OS grava a pendência antes da chamada e confirma as quantidades após validar a resposta. Uma recusa de negócio confirmada encerra a pendência e é devolvida com o código e o motivo. Timeout ou resposta inconclusiva retorna `504` e preserva as quantidades anteriores. O mecânico retoma a operação repetindo a mesma requisição de edição.
 
 ~~~bash
 dotnet test GerenciamentoMecanicaOS.slnx -c Release
 ~~~
 
 Os testes HTTP usam PostgreSQL 16.15 descartável via Testcontainers e simulam os serviços externos. Para usar PostgreSQL local, aponte `OS_TEST_DB_CONNECTION` para a conexão de inicialização de um database descartável e vazio. Defina também `OS_TEST_APP_DB_CONNECTION` para exercitar o papel de aplicação provisionado nesse database.
+
+## Publicador da outbox
+
+Ative o publicador com `Outbox__Enabled=true`, configure `Outbox__Region` e informe os nomes das filas em `Outbox__QueueNames__GenerateQuote`, `Outbox__QueueNames__RepairCompleted`. Configure `Outbox__QueueNames__SendEmail` ao ativar o fluxo de e-mail operacional. O processo usa as credenciais AWS do workload.
+
+O publicador confirma cada registro após a resposta do SQS. As cinco tentativas usam o mesmo `message_id`, com intervalos de um, dois, quatro e oito segundos após falhas. Ao esgotar as tentativas, o registro guarda o motivo em `last_error` e fica em `FAILED`.
+
+Com a conexão do papel de aplicação configurada, retome um registro `FAILED` por UUID. O comando reagenda o mesmo registro para o publicador.
+
+~~~bash
+dotnet run --project src/GerenciamentoMecanicaOS --no-launch-profile -- --resume-outbox <message-id>
+~~~
+
+Os testes de integração com AWS Emulator usam `SAGA_SQS_TEST_MANIFEST` com o caminho do `endpoints.json` gerado pelo perfil local da Saga em Infraestrutura.
+
+## Consumidor SQS
+
+Ative o consumidor com `Inbox__Enabled=true`, `Inbox__Region` e `Inbox__QueueName`, usando o nome da fila de entrada deste serviço. Quando os dois processos estiverem ativos, configure a mesma região para `Inbox` e `Outbox`.
+
+O consumidor usa long polling e confirma a mensagem após aplicar a transação ou identificar que o evento já foi processado ou superado. Mensagens que aguardam uma etapa e mensagens inválidas seguem a visibilidade e o redrive configurados na fila. Use `SAGA_SQS_TEST_MANIFEST` para testar com o perfil local da Saga.

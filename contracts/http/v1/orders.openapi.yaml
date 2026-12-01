@@ -1,0 +1,308 @@
+openapi: 3.0.3
+info:
+  title: Consultas internas de OS
+  version: 1.0.0
+  description: Contratos de leitura usados pelos serviços da mecânica.
+servers:
+  - url: https://os.os.svc.cluster.local:8443
+    description: Service interno no Kubernetes.
+security:
+  - ServiceAccount: []
+paths:
+  /internal/orders/{order_id}:
+    get:
+      operationId: getInternalOrder
+      summary: Consultar o detalhe operacional
+      description: Acesso do Compositor. Datas e duração do reparo ficam nulas até a conclusão técnica.
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+      responses:
+        '200':
+          description: Ordem, referências e quantidades confirmadas.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderDetails'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /internal/orders/{order_id}/ownership:
+    get:
+      operationId: getInternalOrderOwnership
+      summary: Consultar a referência de titularidade
+      description: Acesso de Pagamento para comparar o identificador do cliente com a identidade autenticada.
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+      responses:
+        '200':
+          description: Identificadores da OS e do cliente responsável.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ownership'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /internal/orders/{order_id}/payment-state:
+    get:
+      operationId: getInternalOrderPaymentState
+      summary: Consultar o estado da OS para confirmação financeira
+      description: Exclusivo da ServiceAccount de Pagamento. Expõe o estado atual e a versão aprovada.
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+      responses:
+        '200':
+          description: Estado operacional e versão de orçamento aprovada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [order_id, status, approved_quote_version]
+                properties:
+                  order_id:
+                    type: string
+                    format: uuid
+                  status:
+                    type: string
+                  approved_quote_version:
+                    type: integer
+                    minimum: 1
+                    nullable: true
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /internal/orders/operational:
+    get:
+      operationId: listInternalOperationalOrders
+      summary: Consultar uma página da fila operacional
+      description: Acesso do Compositor. A fila exclui Finished e Delivered e ordena por prioridade e antiguidade.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Página da fila com o total anterior à paginação.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderPage'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /internal/orders:
+    get:
+      operationId: listInternalOrdersByVehicle
+      summary: Consultar as OSs de um veículo
+      description: Acesso do Compositor. Inclui ordens encerradas e ordena pela abertura mais recente primeiro.
+      parameters:
+        - $ref: '#/components/parameters/VehicleId'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Página das ordens do veículo, inclusive quando vazia.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderPage'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+components:
+  securitySchemes:
+    ServiceAccount:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token projetado para a audiência mecanica:os.
+  parameters:
+    OrderId:
+      name: order_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    VehicleId:
+      name: vehicleId
+      in: query
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+        default: 1
+    PageSize:
+      name: pageSize
+      in: query
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+        maximum: 100
+        default: 20
+  responses:
+    InvalidRequest:
+      description: Identificador, corpo ou parâmetro de consulta inválido.
+    Unauthorized:
+      description: Token de ServiceAccount ausente ou rejeitado.
+    Forbidden:
+      description: Identidade autenticada sem permissão para a operação.
+    Unavailable:
+      description: A dependência da consulta ou da verificação de identidade está temporariamente indisponível.
+    NotFound:
+      description: OS não encontrada.
+  schemas:
+    OrderDetails:
+      type: object
+      required: [order_id, customer_id, vehicle_id, status, created_at, repair_completed_at, duration_seconds, approved_quote_version, services, materials]
+      properties:
+        order_id:
+          type: string
+          format: uuid
+        customer_id:
+          type: string
+          format: uuid
+        vehicle_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        repair_completed_at:
+          type: string
+          format: date-time
+          nullable: true
+        duration_seconds:
+          type: integer
+          format: int64
+          nullable: true
+          minimum: 0
+        approved_quote_version:
+          type: integer
+          format: int32
+          nullable: true
+          minimum: 1
+        services:
+          type: array
+          items:
+            $ref: '#/components/schemas/ServiceQuantity'
+        materials:
+          type: array
+          items:
+            $ref: '#/components/schemas/MaterialQuantity'
+    ServiceQuantity:
+      type: object
+      required: [service_id, quantity]
+      properties:
+        service_id:
+          type: string
+          format: uuid
+        quantity:
+          type: integer
+          format: int32
+          minimum: 1
+    MaterialQuantity:
+      type: object
+      required: [material_id, quantity]
+      properties:
+        material_id:
+          type: string
+          format: uuid
+        quantity:
+          type: integer
+          format: int32
+          minimum: 1
+    Ownership:
+      type: object
+      required: [order_id, customer_id]
+      properties:
+        order_id:
+          type: string
+          format: uuid
+        customer_id:
+          type: string
+          format: uuid
+    OrderPage:
+      type: object
+      required: [items, page, page_size, total_count]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderSummary'
+        page:
+          type: integer
+          format: int32
+          minimum: 1
+        page_size:
+          type: integer
+          format: int32
+          minimum: 1
+        total_count:
+          type: integer
+          format: int64
+          minimum: 0
+    OrderSummary:
+      type: object
+      required: [order_id, vehicle_id, status, created_at, repair_completed_at, duration_seconds]
+      properties:
+        order_id:
+          type: string
+          format: uuid
+        vehicle_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        repair_completed_at:
+          type: string
+          format: date-time
+          nullable: true
+        duration_seconds:
+          type: integer
+          format: int64
+          nullable: true
+          minimum: 0

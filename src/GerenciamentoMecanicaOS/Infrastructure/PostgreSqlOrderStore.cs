@@ -6,7 +6,7 @@ using System.Text.Json;
 
 namespace GerenciamentoMecanicaOS.Infrastructure;
 
-public sealed class PostgreSqlOrderStore(NpgsqlDataSource dataSource, TimeProvider timeProvider) : IOrderStore
+public sealed partial class PostgreSqlOrderStore(NpgsqlDataSource dataSource, TimeProvider timeProvider) : IOrderStore
 {
     private const string StateSql = """
         SELECT id, customer_id AS "CustomerId", vehicle_id AS "VehicleId", status,
@@ -41,7 +41,29 @@ public sealed class PostgreSqlOrderStore(NpgsqlDataSource dataSource, TimeProvid
         return row?.ToState();
     }
 
-    public async Task<T> MutateAsync<T>(Guid orderId, Func<WorkOrder, T> mutation, CancellationToken cancellationToken)
+    public Task<T> MutateAsync<T>(Guid orderId, Func<WorkOrder, T> mutation, CancellationToken cancellationToken) =>
+        MutateCoreAsync(orderId, (order, _, _) => Task.FromResult(mutation(order)), cancellationToken);
+
+    public Task<SignalResult> ConsumeAsync(Guid orderId, Guid messageId, OrderSignal signal, CancellationToken cancellationToken) =>
+        MutateCoreAsync(orderId, async (order, connection, transaction) =>
+        {
+            var args = new { MessageId = messageId, OrderId = orderId, ReceivedAt = timeProvider.GetUtcNow().UtcDateTime };
+            if (await connection.ExecuteScalarAsync<bool>(new CommandDefinition(
+                "SELECT EXISTS (SELECT 1 FROM order_processed_messages WHERE message_id = @MessageId)",
+                args, transaction, cancellationToken: cancellationToken)))
+                return SignalResult.Obsolete;
+
+            var result = order.ApplySignal(signal);
+            if (result != SignalResult.AwaitingPrerequisite)
+                await connection.ExecuteAsync(new CommandDefinition("""
+                    INSERT INTO order_processed_messages (message_id, order_id, processed_at)
+                    VALUES (@MessageId, @OrderId, @ReceivedAt)
+                    """, args, transaction, cancellationToken: cancellationToken));
+            return result;
+        }, cancellationToken);
+
+    private async Task<T> MutateCoreAsync<T>(Guid orderId, Func<WorkOrder, NpgsqlConnection, NpgsqlTransaction, Task<T>> mutation,
+        CancellationToken cancellationToken)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
@@ -63,7 +85,7 @@ public sealed class PostgreSqlOrderStore(NpgsqlDataSource dataSource, TimeProvid
             ?? throw new InvalidOperationException("Operação de reserva inválida no banco.");
 
         var order = new WorkOrder(state, services, materials, pending);
-        var result = mutation(order);
+        var result = await mutation(order, connection, transaction);
 
         if (order.State != state)
             await connection.ExecuteAsync(new CommandDefinition("""

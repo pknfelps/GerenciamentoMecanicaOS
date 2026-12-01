@@ -40,10 +40,10 @@ internal sealed class CompositorHost(Func<HttpRequestMessage, CancellationToken,
         builder.ConfigureServices(services => services.AddSingleton<IHttpMessageHandlerBuilderFilter>(new StubHttpFilter(send)));
     }
 
-    public HttpClient CreateActorClient(string role = "Mechanic")
+    public HttpClient CreateActorClient(string role = "Mechanic", Guid? userId = null)
     {
         var now = DateTime.UtcNow;
-        var claims = new[] { new Claim(ClaimTypes.Role, role), new Claim(ClaimTypes.NameIdentifier, Guid.NewGuid().ToString("D")) };
+        var claims = new[] { new Claim(ClaimTypes.Role, role), new Claim(ClaimTypes.NameIdentifier, (userId ?? Guid.NewGuid()).ToString("D")) };
         var token = new JwtSecurityToken(Issuer, Audience, claims, now.AddMinutes(-1), now.AddMinutes(3),
             new SigningCredentials(SigningKey, SecurityAlgorithms.HmacSha256));
         var client = CreateClient();

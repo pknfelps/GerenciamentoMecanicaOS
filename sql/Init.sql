@@ -11,6 +11,8 @@ CREATE TABLE orders
     approved_quote_version INT CHECK (approved_quote_version > 0 AND approved_quote_version = quote_version)
 );
 
+CREATE INDEX ix_orders_vehicle ON orders (vehicle_id);
+
 CREATE TABLE order_services
 (
     order_id   UUID NOT NULL REFERENCES orders (id),
@@ -71,5 +73,21 @@ CREATE TABLE order_outbox
     order_id     UUID NOT NULL REFERENCES orders (id),
     message_type VARCHAR(30) NOT NULL,
     created_at   TIMESTAMPTZ NOT NULL,
-    payload      JSONB NOT NULL
+    payload      JSONB NOT NULL,
+    status       TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'PUBLISHED', 'FAILED')),
+    attempt_count INT NOT NULL DEFAULT 0 CHECK (attempt_count BETWEEN 0 AND 5),
+    next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    published_at TIMESTAMPTZ,
+    last_error   TEXT,
+    CHECK ((status = 'PUBLISHED') = (published_at IS NOT NULL))
+);
+
+CREATE INDEX ix_order_outbox_pending ON order_outbox (next_attempt_at, created_at, message_id)
+    WHERE status = 'PENDING';
+
+-- Incoming business IDs remain available for deduplication after delivery.
+CREATE TABLE order_processed_messages (
+    message_id   UUID PRIMARY KEY,
+    order_id     UUID NOT NULL,
+    processed_at TIMESTAMPTZ NOT NULL
 );
