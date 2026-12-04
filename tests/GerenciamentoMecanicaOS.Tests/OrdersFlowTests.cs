@@ -529,10 +529,10 @@ public partial class OrdersFlowTests
         await PatchAsync(order, "delivery", HttpStatusCode.UnprocessableEntity);
 
         var charge = Guid.NewGuid();
-        string Confirmation(Guid messageId, int version) => JsonSerializer.Serialize(new
+        string Confirmation(Guid messageId, int version, Guid? chargeId = null) => JsonSerializer.Serialize(new
         {
             message_id = messageId, message_type = "PaymentConfirmed", schema_version = 1,
-            order_id = order, quote_version = version, charge_id = charge, confirmed_at = DateTimeOffset.UtcNow
+            order_id = order, quote_version = version, charge_id = chargeId ?? charge, confirmed_at = DateTimeOffset.UtcNow
         });
         Task<bool> Poll() => inbox.PollOnceAsync(transport.QueueUrl, 1, default);
 
@@ -546,6 +546,11 @@ public partial class OrdersFlowTests
         Assert.That(await Poll(), Is.True);
         Assert.That(await Poll(), Is.False);
         await VerifyStatusAsync(order, "WaitingForDelivery");
+
+        await transport.SendAsync(Confirmation(Guid.NewGuid(), 1, Guid.NewGuid()));
+        Assert.That(await Poll(), Is.True);
+        await VerifyStatusAsync(order, "WaitingForDelivery");
+
         await PatchAsync(order, "delivery", HttpStatusCode.NoContent);
         await transport.VerifyRedriveAsync(matching, id, Poll);
         await VerifyStatusAsync(order, "Delivered");
