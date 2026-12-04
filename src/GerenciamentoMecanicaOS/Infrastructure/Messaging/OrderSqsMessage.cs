@@ -21,9 +21,19 @@ public sealed record OrderSqsMessage(SqsMessageEnvelope Envelope, OrderSignal Si
                 OperationId: SqsContract.Uuid(payload, "lock_operation_id"))),
             "ReservationReopened" => new(envelope, new(OrderSignalKind.ReservationReopened, quoteVersion,
                 OperationId: SqsContract.Uuid(payload, "lock_operation_id"))),
+            "ReservationCompensated" => new(envelope, new(OrderSignalKind.ReservationCompensated, quoteVersion,
+                OperationId: SqsContract.Uuid(payload, "lock_operation_id"), CompensationOutcome: CompensationOutcome(payload))),
             "PaymentConfirmed" => new(envelope, new(OrderSignalKind.PaymentConfirmed, quoteVersion,
                 ChargeId: SqsContract.Uuid(payload, "charge_id")), SqsContract.Timestamp(payload, "confirmed_at")),
             _ => throw new JsonException("Tipo de mensagem SQS sem consumidor em OS.")
         };
     }
+
+    private static ReservationCompensationOutcome CompensationOutcome(JsonElement payload) =>
+        SqsContract.String(payload, "outcome") switch
+        {
+            "REOPENED" => ReservationCompensationOutcome.Reopened,
+            "ABSENT" => ReservationCompensationOutcome.Absent,
+            _ => throw new JsonException("Resultado inválido na confirmação da compensação da reserva.")
+        };
 }

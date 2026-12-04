@@ -11,6 +11,7 @@ using System.Text;
 
 var resumeOutbox = args is ["--resume-outbox", ..];
 var builder = WebApplication.CreateBuilder(resumeOutbox ? [] : args);
+builder.Logging.AddJsonConsole(options => options.IncludeScopes = true);
 var configuration = builder.Configuration;
 if (resumeOutbox)
 {

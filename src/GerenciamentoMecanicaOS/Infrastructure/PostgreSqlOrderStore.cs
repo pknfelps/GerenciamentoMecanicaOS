@@ -6,7 +6,8 @@ using System.Text.Json;
 
 namespace GerenciamentoMecanicaOS.Infrastructure;
 
-public sealed partial class PostgreSqlOrderStore(NpgsqlDataSource dataSource, TimeProvider timeProvider) : IOrderStore
+public sealed partial class PostgreSqlOrderStore(NpgsqlDataSource dataSource, TimeProvider timeProvider,
+    ILogger<PostgreSqlOrderStore>? logger = null) : IOrderStore
 {
     private const string StateSql = """
         SELECT id, customer_id AS "CustomerId", vehicle_id AS "VehicleId", status,
@@ -29,8 +30,9 @@ public sealed partial class PostgreSqlOrderStore(NpgsqlDataSource dataSource, Ti
             """, Values(state), transaction, cancellationToken: cancellationToken));
         await SaveServicesAsync(connection, transaction, state.Id, order.Services, cancellationToken);
         await SaveMaterialsAsync(connection, transaction, state.Id, order.Materials, cancellationToken);
-        await SaveTransitionAsync(connection, transaction, order, cancellationToken);
+        await SaveTransitionAsync(connection, transaction, order, null, null, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        LogTransition(order, null, null);
     }
 
     public async Task<OrderState?> FindAsync(Guid orderId, CancellationToken cancellationToken)
@@ -60,10 +62,10 @@ public sealed partial class PostgreSqlOrderStore(NpgsqlDataSource dataSource, Ti
                     VALUES (@MessageId, @OrderId, @ReceivedAt)
                     """, args, transaction, cancellationToken: cancellationToken));
             return result;
-        }, cancellationToken);
+        }, cancellationToken, messageId);
 
     private async Task<T> MutateCoreAsync<T>(Guid orderId, Func<WorkOrder, NpgsqlConnection, NpgsqlTransaction, Task<T>> mutation,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Guid? receivedMessageId = null)
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
@@ -99,10 +101,13 @@ public sealed partial class PostgreSqlOrderStore(NpgsqlDataSource dataSource, Ti
             await SaveMaterialsAsync(connection, transaction, orderId, order.Materials, cancellationToken);
         if (order.Pending != pending)
             await SavePendingAsync(connection, transaction, orderId, order.Pending, cancellationToken);
+        var operationId = order.State.LockOperationId ?? state.LockOperationId;
+        Guid? messageId = null;
         if (order.Transition is not null)
-            await SaveTransitionAsync(connection, transaction, order, cancellationToken);
+            messageId = await SaveTransitionAsync(connection, transaction, order, operationId, receivedMessageId, cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
+        LogTransition(order, operationId, messageId);
         return result;
     }
 
@@ -141,15 +146,18 @@ public sealed partial class PostgreSqlOrderStore(NpgsqlDataSource dataSource, Ti
                 """, new { Id = id, Payload = JsonSerializer.Serialize(pending, JsonOptions) }, transaction,
                 cancellationToken: cancellationToken));
 
-    private async Task SaveTransitionAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, WorkOrder order,
-        CancellationToken cancellationToken)
+    private async Task<Guid?> SaveTransitionAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, WorkOrder order,
+        Guid? operationId, Guid? receivedMessageId, CancellationToken cancellationToken)
     {
         var transition = order.Transition ?? throw new InvalidOperationException("Transição ausente.");
         var orderId = order.State.Id;
+        var message = order.Message;
+        var messageId = message is null ? receivedMessageId : Guid.NewGuid();
         var at = await connection.QuerySingleAsync<DateTime>(new CommandDefinition("""
-            INSERT INTO order_status_history(id, order_id, sequence, previous_status, new_status, occurred_at, reason, charge_id)
+            INSERT INTO order_status_history(id, order_id, sequence, previous_status, new_status, occurred_at, reason, charge_id,
+                quote_version, operation_id, message_id)
             SELECT @Id, @OrderId, COALESCE(MAX(sequence), 0) + 1, @PreviousStatus, @NewStatus,
-                GREATEST(@OccurredAt, MAX(occurred_at)), @Reason, @ChargeId
+                GREATEST(@OccurredAt, MAX(occurred_at)), @Reason, @ChargeId, @QuoteVersion, @OperationId, @MessageId
             FROM order_status_history WHERE order_id = @OrderId
             RETURNING occurred_at
             """, new
@@ -160,16 +168,18 @@ public sealed partial class PostgreSqlOrderStore(NpgsqlDataSource dataSource, Ti
             NewStatus = transition.NewStatus.ToString(),
             OccurredAt = timeProvider.GetUtcNow().UtcDateTime,
             transition.Reason,
-            transition.ChargeId
+            transition.ChargeId,
+            QuoteVersion = QuoteVersion(order),
+            OperationId = operationId,
+            MessageId = messageId
         }, transaction, cancellationToken: cancellationToken));
 
-        if (order.Message is not { } message)
-            return;
+        if (message is null)
+            return messageId;
 
-        var messageId = Guid.NewGuid();
         var fields = new Dictionary<string, object>
         {
-            ["message_id"] = messageId, ["message_type"] = message.MessageType, ["schema_version"] = 1,
+            ["message_id"] = messageId!.Value, ["message_type"] = message.MessageType, ["schema_version"] = 1,
             ["order_id"] = orderId, ["quote_version"] = message.QuoteVersion
         };
         if (message.MessageType == "GenerateQuote")
@@ -187,7 +197,19 @@ public sealed partial class PostgreSqlOrderStore(NpgsqlDataSource dataSource, Ti
             MessageId = messageId, OrderId = orderId, message.MessageType, CreatedAt = at,
             Payload = JsonSerializer.Serialize(fields, JsonOptions)
         }, transaction, cancellationToken: cancellationToken));
+        return messageId;
     }
+
+    private void LogTransition(WorkOrder order, Guid? operationId, Guid? messageId)
+    {
+        if (order.Transition is { } transition)
+            logger?.LogInformation(
+                "Transição confirmada na OS {order_id}, de {previous_status} para {new_status}, motivo {reason}, versão {quote_version}, operação {operation_id}, mensagem {message_id}, cobrança {charge_id}.",
+                order.State.Id, transition.PreviousStatus, transition.NewStatus, transition.Reason,
+                QuoteVersion(order), operationId, messageId, transition.ChargeId);
+    }
+
+    private static int? QuoteVersion(WorkOrder order) => order.State.QuoteVersion > 0 ? order.State.QuoteVersion : null;
 
     private static object Values(OrderState state) => new
     {

@@ -19,7 +19,7 @@ public sealed class OutboxPublisher(NpgsqlDataSource dataSource, IAmazonSQS sqs,
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         var message = await connection.QuerySingleOrDefaultAsync<Row>(new CommandDefinition("""
-            SELECT message_id AS "Id", message_type AS "Type", payload::text AS "Body", attempt_count AS "AttemptCount"
+            SELECT message_id AS "Id", order_id AS "OrderId", message_type AS "Type", payload::text AS "Body", attempt_count AS "AttemptCount"
             FROM order_outbox WHERE status = 'PENDING' AND next_attempt_at <= @Now
             ORDER BY next_attempt_at, created_at, message_id
             LIMIT 1 FOR UPDATE SKIP LOCKED
@@ -45,9 +45,10 @@ public sealed class OutboxPublisher(NpgsqlDataSource dataSource, IAmazonSQS sqs,
         }, transaction, cancellationToken: cancellationToken));
         await transaction.CommitAsync(cancellationToken);
 
-        if (error is not null)
-            logger.LogWarning("Publicação SQS falhou para {MessageId} na tentativa {Attempt}. Status {Status}. Motivo {Reason}.",
-                message.Id, attempts, status, error);
+        var level = error is null ? LogLevel.Information : LogLevel.Warning;
+        logger.Log(level,
+            "Publicação SQS {outcome}. OS {order_id}, evento {message_type}, mensagem {message_id}, tentativa {attempt}, código {error_code}.",
+            status, message.OrderId, message.Type, message.Id, attempts, error);
         return true;
     }
 
@@ -93,5 +94,5 @@ public sealed class OutboxPublisher(NpgsqlDataSource dataSource, IAmazonSQS sqs,
         }
     }
 
-    private sealed record Row(Guid Id, string Type, string Body, int AttemptCount);
+    private sealed record Row(Guid Id, Guid OrderId, string Type, string Body, int AttemptCount);
 }

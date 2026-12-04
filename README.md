@@ -2,6 +2,12 @@
 
 O serviço é proprietário da abertura, do diagnóstico, do reparo, da entrega e do histórico das ordens. O compositor tem seu próprio executável na mesma solução.
 
+## Participação na Saga
+
+OS é responsável pelo status e pelo histórico. Persiste cada transição com as referências da operação e a mensagem de saída ou a confirmação recebida. A conclusão do diagnóstico publica `GenerateQuote`, e a conclusão do reparo publica `RepairCompleted`.
+
+[Coreografia e diagramas](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/2fdaf555630d2f244d80e1e48ff5a91971c50f6a/docs/arquitetura/saga.md) · [Contratos SQS](contracts/sqs/README.md) · [Perfil local da Saga](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/2fdaf555630d2f244d80e1e48ff5a91971c50f6a/local/saga/README.md)
+
 ## Build e execução local
 
 Com o SDK do .NET 10, compile a solução e aplique o schema em um database PostgreSQL vazio de OS.
@@ -58,7 +64,7 @@ A abertura aceita itens iniciais para o levantamento. A confirmação da reserva
 
 A emissão confirmada muda a ordem para `WaitingForApproval`. A aprovação autoriza o reparo. Uma confirmação de reabertura da reserva retorna a ordem ao diagnóstico. Uma confirmação de liberação por recusa definitiva encerra a ordem em `Finished` com motivo `BudgetRejected`. A conclusão do reparo registra `WaitingForPayment` e `RepairCompleted`. Pagamento confirmado para a versão aprovada habilita a entrega em `WaitingForDelivery`.
 
-O banco guarda UUIDs de cliente e veículo, IDs e quantidades dos itens e as referências técnicas necessárias. O histórico registra transições com sequência, UTC e a referência da cobrança na confirmação financeira. A view `order_timeline` deriva a abertura, a conclusão do reparo e a duração a partir do histórico. A duração fica vazia enquanto o reparo não foi concluído, inclusive em ordens encerradas por recusa do orçamento. A atualização do estado, do histórico e das mensagens `GenerateQuote` e `RepairCompleted` ocorre em uma transação local.
+O banco guarda UUIDs de cliente e veículo, IDs e quantidades dos itens e as referências técnicas necessárias. O histórico registra transições com sequência, UTC e a referência da cobrança na confirmação financeira. O histórico vincula a versão, a operação e a mensagem quando elas participam da transição. A mensagem corresponde à confirmação recebida ou ao evento criado na própria transação, como `GenerateQuote`. A view `order_timeline` deriva a abertura, a conclusão do reparo e a duração a partir do histórico. A duração fica vazia enquanto o reparo não foi concluído, inclusive em ordens encerradas por recusa do orçamento. A atualização do estado, do histórico e das mensagens `GenerateQuote` e `RepairCompleted` ocorre em uma transação local.
 
 ## Integrações e testes
 
@@ -91,5 +97,7 @@ Os testes de integração com AWS Emulator usam `SAGA_SQS_TEST_MANIFEST` com o c
 ## Consumidor SQS
 
 Ative o consumidor com `Inbox__Enabled=true`, `Inbox__Region` e `Inbox__QueueName`, usando o nome da fila de entrada deste serviço. Quando os dois processos estiverem ativos, configure a mesma região para `Inbox` e `Outbox`.
+
+Quando a emissão do orçamento é compensada, a OS volta de `WaitingForQuote` a `InDiagnosis` após receber `ReservationCompensated` para a versão e o bloqueio atuais. O histórico registra `ReservationCompensated`. Com `REOPENED`, o mecânico pode revisar a reserva existente. Com `ABSENT`, pode recriá-la com os itens do levantamento. A próxima conclusão do diagnóstico solicita uma nova versão do orçamento com um novo bloqueio.
 
 O consumidor usa long polling e confirma a mensagem após aplicar a transação ou identificar que o evento já foi processado ou superado. Mensagens que aguardam uma etapa e mensagens inválidas seguem a visibilidade e o redrive configurados na fila. Use `SAGA_SQS_TEST_MANIFEST` para testar com o perfil local da Saga.

@@ -663,21 +663,24 @@ public partial class OrdersFlowTests
             """, new { Id = orderId }), Is.EqualTo(1));
     }
 
-    [Test]
-    public async Task InboxReceiptAndTransitionRollBackTogether()
+    [TestCase("QuoteIssued", "WaitingForApproval")]
+    [TestCase("ReservationCompensated", "InDiagnosis")]
+    public async Task InboxReceiptAndTransitionRollBackTogether(string messageType, string expectedStatus)
     {
         var order = await OpenOrderAsync([new(ServiceId, 1)]);
         await PatchAsync(order, "diagnosis/start", HttpStatusCode.NoContent);
         var reservation = await LockDiagnosisAsync(order);
         var message = Guid.NewGuid();
-        var body = JsonSerializer.Serialize(new
-        {
-            message_id = message, message_type = "QuoteIssued", schema_version = 1,
-            order_id = order, quote_version = 1, operation_id = reservation, issued_at = DateTimeOffset.UtcNow
-        });
+        var body = messageType == "ReservationCompensated"
+            ? Compensation(order, message, 1, reservation, "ABSENT")
+            : JsonSerializer.Serialize(new
+            {
+                message_id = message, message_type = messageType, schema_version = 1,
+                order_id = order, quote_version = 1, operation_id = reservation, issued_at = DateTimeOffset.UtcNow
+            });
         await using var database = new NpgsqlConnection(initializerConnectionString);
         await database.ExecuteAsync(
-            $"ALTER TABLE order_status_history ADD CONSTRAINT reject_inbox_transition CHECK (order_id <> '{order:D}'::uuid OR reason <> 'QuoteIssued')");
+            $"ALTER TABLE order_status_history ADD CONSTRAINT reject_inbox_transition CHECK (order_id <> '{order:D}'::uuid OR reason <> '{messageType}')");
         using var scope = host.Services.CreateScope();
         var handler = scope.ServiceProvider.GetRequiredService<IInboxHandler>();
         long receiptCount = -1;
@@ -695,7 +698,7 @@ public partial class OrdersFlowTests
         }
         Assert.That(receiptCount, Is.Zero);
         Assert.That(await handler.HandleAsync(body, default), Is.True);
-        await VerifyStatusAsync(order, "WaitingForApproval");
+        await VerifyStatusAsync(order, expectedStatus);
         Assert.That(await database.ExecuteScalarAsync<long>(
             "SELECT count(*) FROM order_processed_messages WHERE message_id = @Id", new { Id = message }), Is.EqualTo(1));
     }

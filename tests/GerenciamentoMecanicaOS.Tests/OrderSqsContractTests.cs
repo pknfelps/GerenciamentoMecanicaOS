@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using GerenciamentoMecanicaOS.Domain;
 using GerenciamentoMecanicaOS.Infrastructure.Messaging;
 
 namespace GerenciamentoMecanicaOS.Tests;
@@ -14,6 +15,7 @@ public sealed class OrderSqsContractTests
     [TestCase("ReservationReleased")]
     [TestCase("ReservationReopened")]
     [TestCase("PaymentConfirmed")]
+    [TestCase("ReservationCompensated")]
     public void ReadsV1FromTheProducerAndIgnoresAdditionalFields(string type)
     {
         var input = JsonNode.Parse(Example(type))!.AsObject();
@@ -25,8 +27,10 @@ public sealed class OrderSqsContractTests
         Assert.That(received.Envelope.SchemaVersion, Is.EqualTo(1));
         Assert.That(received.Signal.Kind.ToString(), Is.EqualTo(type));
         Assert.That(received.Signal.QuoteVersion, Is.EqualTo(2));
-        if (type is "QuoteIssued" or "ReservationReleased" or "ReservationReopened")
+        if (type is "QuoteIssued" or "ReservationReleased" or "ReservationReopened" or "ReservationCompensated")
             Assert.That(received.Signal.OperationId, Is.EqualTo(Operation));
+        if (type == "ReservationCompensated")
+            Assert.That(received.Signal.CompensationOutcome, Is.EqualTo(ReservationCompensationOutcome.Reopened));
         if (type == "PaymentConfirmed")
             Assert.That(received.Signal.ChargeId, Is.EqualTo(Guid.Parse("41414141-4141-4141-8141-414141414141")));
         Assert.That(received.OccurredAt.HasValue, Is.EqualTo(type is "QuoteIssued" or "QuoteApproved" or "PaymentConfirmed"));
@@ -75,12 +79,23 @@ public sealed class OrderSqsContractTests
         Assert.Throws<JsonException>(() => OrderSqsMessage.Read(body.ToJsonString()));
     }
 
+    [TestCase("OTHER")]
+    [TestCase("reopened")]
+    [TestCase(null)]
+    public void RejectsMissingOrUnknownCompensationOutcome(string? outcome)
+    {
+        var body = JsonNode.Parse(Example("ReservationCompensated"))!.AsObject();
+        body["outcome"] = outcome;
+        Assert.Throws<JsonException>(() => OrderSqsMessage.Read(body.ToJsonString()));
+    }
+
     private static string Example(string type) => type switch
     {
         "QuoteIssued" => """{"message_id":"00000007-1111-4111-8111-111111111111","message_type":"QuoteIssued","schema_version":1,"order_id":"21212121-2121-4121-8121-212121212121","operation_id":"31313131-3131-4131-8131-313131313131","quote_version":2,"issued_at":"2026-11-29T13:10:00Z"}""",
         "QuoteApproved" => """{"message_id":"00000008-1111-4111-8111-111111111111","message_type":"QuoteApproved","schema_version":1,"order_id":"21212121-2121-4121-8121-212121212121","quote_version":2,"decided_at":"2026-11-29T13:20:00Z"}""",
         "ReservationReleased" => """{"message_id":"00000004-1111-4111-8111-111111111111","message_type":"ReservationReleased","schema_version":1,"order_id":"21212121-2121-4121-8121-212121212121","quote_version":2,"lock_operation_id":"31313131-3131-4131-8131-313131313131"}""",
         "ReservationReopened" => """{"message_id":"00000005-1111-4111-8111-111111111111","message_type":"ReservationReopened","schema_version":1,"order_id":"21212121-2121-4121-8121-212121212121","quote_version":2,"lock_operation_id":"31313131-3131-4131-8131-313131313131"}""",
+        "ReservationCompensated" => """{"message_id":"00000011-1111-4111-8111-111111111111","message_type":"ReservationCompensated","schema_version":1,"order_id":"21212121-2121-4121-8121-212121212121","quote_version":2,"lock_operation_id":"31313131-3131-4131-8131-313131313131","outcome":"REOPENED"}""",
         "PaymentConfirmed" => """{"message_id":"00000011-1111-4111-8111-111111111111","message_type":"PaymentConfirmed","schema_version":1,"order_id":"21212121-2121-4121-8121-212121212121","quote_version":2,"charge_id":"41414141-4141-4141-8141-414141414141","confirmed_at":"2026-11-29T14:30:00Z"}""",
         _ => throw new ArgumentOutOfRangeException(nameof(type))
     };
