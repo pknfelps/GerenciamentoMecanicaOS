@@ -40,6 +40,9 @@ CREATE TABLE order_status_history
     occurred_at     TIMESTAMPTZ NOT NULL,
     reason          VARCHAR(30) NOT NULL,
     charge_id       UUID,
+    quote_version   INT CHECK (quote_version > 0),
+    operation_id    UUID,
+    message_id      UUID,
     UNIQUE (order_id, sequence)
 );
 

@@ -2,7 +2,8 @@ using GerenciamentoMecanicaOS.Domain;
 
 namespace GerenciamentoMecanicaOS.Application;
 
-public sealed class OrdersService(IOrderStore store, IAttendance attendance, IReservations reservations)
+public sealed class OrdersService(IOrderStore store, IAttendance attendance, IReservations reservations,
+    ILogger<OrdersService>? logger = null)
 {
     public async Task<Guid> OpenAsync(Guid customerId, Guid vehicleId, IReadOnlyList<OrderItem> services,
         IReadOnlyList<OrderItem> materials, CancellationToken cancellationToken)
@@ -98,20 +99,28 @@ public sealed class OrdersService(IOrderStore store, IAttendance attendance, IRe
         }
         catch (TimeoutException)
         {
-            throw PendingConfirmation();
+            throw PendingConfirmation(orderId, pending);
         }
 
         if (!result.Confirmed && result.Rejection is null)
-            throw PendingConfirmation();
+            throw PendingConfirmation(orderId, pending);
 
         await ChangeAsync(orderId, order => order.ApplyReservation(pending.OperationId, result.Confirmed), cancellationToken);
         if (!result.Confirmed)
+        {
+            logger?.LogWarning("Reserva recusada. OS {order_id}, operação {operation_id}, ação {action}, código {error_code}.",
+                orderId, pending.OperationId, pending.Request.Action, result.Code);
             throw new OrderFailure(result.Rejection!.Value,
                 result.Detail ?? "A operação foi recusada por Catálogo e Estoque", result.Code);
+        }
     }
 
-    private static OrderFailure PendingConfirmation() =>
-        new(OrderFailureKind.Timeout, "A confirmação da reserva está pendente. Tente novamente.", "RESERVATION_CONFIRMATION_PENDING");
+    private OrderFailure PendingConfirmation(Guid orderId, PendingReservation pending)
+    {
+        logger?.LogWarning("Confirmação da reserva pendente. OS {order_id}, operação {operation_id}, ação {action}, resultado {outcome}.",
+            orderId, pending.OperationId, pending.Request.Action, "retry");
+        return new(OrderFailureKind.Timeout, "A confirmação da reserva está pendente. Tente novamente.", "RESERVATION_CONFIRMATION_PENDING");
+    }
 
     private static void ValidateItems(IReadOnlyList<OrderItem> items)
     {
