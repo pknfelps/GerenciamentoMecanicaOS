@@ -12,6 +12,7 @@
 
 - `ReservationReleased` de Catálogo e Estoque. [Esquema v1](https://github.com/pknfelps/GerenciamentoMecanicaCatalogoEstoque/blob/develop/contracts/sqs/v1/ReservationReleased.schema.json)
 - `ReservationReopened` de Catálogo e Estoque. [Esquema v1](https://github.com/pknfelps/GerenciamentoMecanicaCatalogoEstoque/blob/develop/contracts/sqs/v1/ReservationReopened.schema.json)
+- `ReservationCompensated` de Catálogo e Estoque. [Esquema v1](https://github.com/pknfelps/GerenciamentoMecanicaCatalogoEstoque/blob/develop/contracts/sqs/v1/ReservationCompensated.schema.json)
 - `QuoteIssued` de Pagamento. [Esquema v1](https://github.com/pknfelps/GerenciamentoMecanicaPagamento/blob/develop/contracts/sqs/v1/QuoteIssued.schema.json)
 - `QuoteApproved` de Pagamento. [Esquema v1](https://github.com/pknfelps/GerenciamentoMecanicaPagamento/blob/develop/contracts/sqs/v1/QuoteApproved.schema.json)
 - `PaymentConfirmed` de Pagamento. [Esquema v1](https://github.com/pknfelps/GerenciamentoMecanicaPagamento/blob/develop/contracts/sqs/v1/PaymentConfirmed.schema.json)

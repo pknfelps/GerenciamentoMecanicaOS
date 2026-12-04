@@ -47,7 +47,7 @@ internal static class SqsContract
             : throw Invalid(field);
     }
 
-    private static string String(JsonElement body, string field) =>
+    public static string String(JsonElement body, string field) =>
         body.TryGetProperty(field, out var value) && value.ValueKind == JsonValueKind.String &&
             value.GetString() is { } text && !string.IsNullOrWhiteSpace(text) ? text : throw Invalid(field);
 

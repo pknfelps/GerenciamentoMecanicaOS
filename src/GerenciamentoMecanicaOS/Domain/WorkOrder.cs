@@ -112,6 +112,17 @@ public sealed class WorkOrder(
                 Move(reopened ? OrderStatus.InDiagnosis : OrderStatus.Finished,
                     reopened ? "ReservationReopened" : "BudgetRejected");
                 break;
+            case OrderSignalKind.ReservationCompensated:
+                if (State.Status != OrderStatus.WaitingForQuote || !MatchesLock(signal) ||
+                    signal.CompensationOutcome is not (ReservationCompensationOutcome.Reopened or ReservationCompensationOutcome.Absent))
+                    return SignalResult.Obsolete;
+                State = State with
+                {
+                    ReservationConfirmed = signal.CompensationOutcome == ReservationCompensationOutcome.Reopened,
+                    LockOperationId = null
+                };
+                Move(OrderStatus.InDiagnosis, "ReservationCompensated");
+                break;
             case OrderSignalKind.PaymentConfirmed:
                 if (signal.ChargeId is not Guid charge || charge == Guid.Empty)
                     return SignalResult.Obsolete;
