@@ -101,8 +101,9 @@ public partial class OrdersFlowTests
         host.Dispose();
     }
 
-    [Test]
-    public async Task MechanicCompletesRepairAndDeliveryOnlyAfterTheCorrelatedPayment()
+    [TestCase(0)]
+    [TestCase(35)]
+    public async Task MechanicCompletesRepairAndDeliveryOnlyAfterTheCorrelatedPayment(int repairMinutes)
     {
         var openedAt = host.Clock.GetUtcNow().UtcDateTime;
         var id = await OpenOrderAsync();
@@ -125,7 +126,7 @@ public partial class OrdersFlowTests
 
         await using var database = new NpgsqlConnection(connectionString);
         Assert.That(await ReadTimelineAsync(database, id), Is.EqualTo(new TimelineRow(openedAt, null, null)));
-        var repairDuration = TimeSpan.FromMinutes(35);
+        var repairDuration = TimeSpan.FromMinutes(repairMinutes);
         host.Clock.Advance(repairDuration);
         var repairCompletedAt = host.Clock.GetUtcNow().UtcDateTime;
         await PatchAsync(id, "execution/complete", HttpStatusCode.NoContent);
@@ -148,7 +149,7 @@ public partial class OrdersFlowTests
             FROM order_status_history WHERE order_id = @Id ORDER BY sequence
             """, new { Id = id })).ToArray();
         var messages = (await database.QueryAsync<string>(
-            "SELECT payload::text FROM order_outbox WHERE order_id = @Id ORDER BY created_at", new { Id = id })).ToArray();
+            "SELECT payload::text FROM order_outbox WHERE order_id = @Id ORDER BY message_type", new { Id = id })).ToArray();
         var ownership = await database.QuerySingleAsync<OwnerRow>("""
             SELECT customer_id AS "CustomerId", vehicle_id AS "VehicleId", approved_quote_version AS "QuoteVersion",
                 lock_operation_id AS "LockOperationId"
@@ -525,8 +526,6 @@ public partial class OrdersFlowTests
         await ApplyAsync(order, new(OrderSignalKind.QuoteIssued, 1, lockId));
         await ApplyAsync(order, new(OrderSignalKind.QuoteApproved, 1));
         await PatchAsync(order, "execution/start", HttpStatusCode.NoContent);
-        await PatchAsync(order, "execution/complete", HttpStatusCode.NoContent);
-        await PatchAsync(order, "delivery", HttpStatusCode.UnprocessableEntity);
 
         var charge = Guid.NewGuid();
         string Confirmation(Guid messageId, int version, Guid? chargeId = null) => JsonSerializer.Serialize(new
@@ -538,14 +537,25 @@ public partial class OrdersFlowTests
 
         await transport.SendAsync(Confirmation(Guid.NewGuid(), 2));
         Assert.That(await Poll(), Is.True);
-        await VerifyStatusAsync(order, "WaitingForPayment");
+        await VerifyStatusAsync(order, "InExecution");
 
         var id = Guid.NewGuid();
         var matching = Confirmation(id, 1);
+        await using var database = new NpgsqlConnection(initializerConnectionString);
+        const string receiptSql = "SELECT count(*) FROM order_processed_messages WHERE message_id = @Id";
         await transport.SendAsync(matching);
+        Assert.That(await Poll(), Is.True);
+        await VerifyStatusAsync(order, "InExecution");
+        Assert.That(await database.ExecuteScalarAsync<long>(receiptSql, new { Id = id }), Is.Zero);
+        await PatchAsync(order, "delivery", HttpStatusCode.UnprocessableEntity);
+
+        await PatchAsync(order, "execution/complete", HttpStatusCode.NoContent);
+        await VerifyStatusAsync(order, "WaitingForPayment");
+        await PatchAsync(order, "delivery", HttpStatusCode.UnprocessableEntity);
         Assert.That(await Poll(), Is.True);
         Assert.That(await Poll(), Is.False);
         await VerifyStatusAsync(order, "WaitingForDelivery");
+        Assert.That(await database.ExecuteScalarAsync<long>(receiptSql, new { Id = id }), Is.EqualTo(1));
 
         await transport.SendAsync(Confirmation(Guid.NewGuid(), 1, Guid.NewGuid()));
         Assert.That(await Poll(), Is.True);
@@ -555,11 +565,12 @@ public partial class OrdersFlowTests
         await transport.VerifyRedriveAsync(matching, id, Poll);
         await VerifyStatusAsync(order, "Delivered");
 
-        await using var database = new NpgsqlConnection(initializerConnectionString);
-        var charges = await database.QueryAsync<Guid>(
-            "SELECT charge_id FROM order_status_history WHERE order_id = @Order AND reason = 'PaymentConfirmed'",
-            new { Order = order });
-        Assert.That(charges, Is.EqualTo(new[] { charge }));
+        var transition = await database.QuerySingleAsync<(string Previous, string Next, Guid Charge)>("""
+            SELECT previous_status, new_status, charge_id FROM order_status_history
+            WHERE order_id = @Order AND reason = 'PaymentConfirmed'
+            """, new { Order = order });
+        Assert.That(transition, Is.EqualTo(("WaitingForPayment", "WaitingForDelivery", charge)));
+        Assert.That(await database.ExecuteScalarAsync<long>(receiptSql, new { Id = id }), Is.EqualTo(1));
     }
 
     [TestCase("ReservationReleased", "Finished", "BudgetRejected", false)]

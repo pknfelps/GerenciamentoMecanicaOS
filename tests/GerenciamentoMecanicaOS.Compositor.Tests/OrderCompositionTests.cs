@@ -46,7 +46,7 @@ public sealed class OrderCompositionTests
                 "atendimento.test" when address.AbsolutePath == "/Customers" => Customer(),
                 "atendimento.test" => Vehicle(),
                 "catalogo-estoque.test" => Reservation(),
-                "pagamento.test" => Payment(2, "APPROVED", withCharge: true),
+                "pagamento.test" => Payment(2, "APPROVED", chargeVersion: 2, withPayment: true),
                 _ => throw new AssertionException($"Destino inesperado {address.Host}.")
             };
         });
@@ -131,6 +131,38 @@ public sealed class OrderCompositionTests
             if (status == "CHANGES_REQUESTED")
                 Assert.That(Issues(detail)["payment_details.next_quote"], Is.EqualTo("NOT_GENERATED"));
         }
+    }
+
+    [TestCase("AWAITING_DECISION", null, false)]
+    [TestCase("APPROVED", 2, true)]
+    [TestCase("APPROVED", null, true)]
+    public async Task DetailKeepsTheOrderAndRejectsAnInconsistentFinancialBlock(string quoteStatus,
+        int? chargeVersion, bool withPayment)
+    {
+        await using var host = new CompositorHost((request, _) => Task.FromResult(request.RequestUri!.Host switch
+        {
+            "os.test" => Order(approved: 3),
+            "pagamento.test" => Payment(3, quoteStatus, chargeVersion, withPayment),
+            "atendimento.test" when request.RequestUri.AbsolutePath == "/Customers" => Customer(),
+            "atendimento.test" => Vehicle(),
+            "catalogo-estoque.test" => Reservation(),
+            _ => throw new AssertionException("Destino inesperado.")
+        }));
+        using var client = host.CreateActorClient();
+        using var response = await client.GetAsync(DetailPath);
+        var detail = await ReadAsync(response);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(detail.GetProperty("order").GetProperty("order_id").GetGuid(), Is.EqualTo(OrderId));
+            Assert.That(detail.GetProperty("customer").GetProperty("id").GetGuid(), Is.EqualTo(CustomerId));
+            Assert.That(detail.GetProperty("vehicle").GetProperty("id").GetGuid(), Is.EqualTo(VehicleId));
+            Assert.That(detail.GetProperty("reservation").ValueKind, Is.EqualTo(JsonValueKind.Object));
+            Assert.That(detail.GetProperty("payment_details").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(detail.GetProperty("partial").GetBoolean(), Is.True);
+            Assert.That(Issues(detail), Is.EqualTo(new Dictionary<string, string>
+                { ["payment_details"] = "DEPENDENCY_UNAVAILABLE" }));
+        });
     }
 
     [Test]
@@ -300,18 +332,80 @@ public sealed class OrderCompositionTests
         });
     }
 
-    [Test]
-    public async Task QueueKeepsTheOrdersWithNullPlatesWhenBatchLookupIsUnavailable()
+    [TestCase("unavailable")]
+    [TestCase("duplicated")]
+    [TestCase("unrequested")]
+    [TestCase("omitted")]
+    public async Task QueueKeepsTheOrdersWithNullPlatesWhenBatchLookupIsUnavailable(string outcome)
     {
-        await using var host = new CompositorHost((request, _) => Task.FromResult(request.RequestUri!.Host == "os.test"
-            ? Page(1, 20, 1, Summary(OrderId, VehicleId, "Received"))
-            : new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)));
+        await using var host = new CompositorHost((request, _) =>
+        {
+            var url = request.RequestUri!;
+            if (url.Host == "os.test")
+                return Task.FromResult(Page(1, 20, 1, Summary(OrderId, VehicleId, "Received")));
+
+            Assert.That(url.Host, Is.EqualTo("atendimento.test"));
+            Assert.That(url.AbsolutePath, Is.EqualTo("/internal/vehicles/lookup"));
+            return Task.FromResult(outcome switch
+            {
+                "unavailable" => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable),
+                "duplicated" => Json($$"""
+                    {"vehicles":[{"id":"{{VehicleId}}","license_plate":"ABC1D23"}],"missing_vehicle_ids":["{{VehicleId}}"]}
+                    """),
+                "unrequested" => Json($$"""
+                    {"vehicles":[{"id":"{{OtherVehicleId}}","license_plate":"XYZ1A23"}],"missing_vehicle_ids":[]}
+                    """),
+                "omitted" => Json("""{"vehicles":[],"missing_vehicle_ids":[]}"""),
+                _ => throw new AssertionException("Cenário inesperado.")
+            });
+        });
         using var client = host.CreateActorClient();
         using var response = await client.GetAsync("/Orders/operational");
         var page = await ReadAsync(response);
-        Assert.That(page.GetProperty("partial").GetBoolean(), Is.True);
-        Assert.That(page.GetProperty("items")[0].GetProperty("license_plate").ValueKind, Is.EqualTo(JsonValueKind.Null));
-        Assert.That(Issues(page)["items.license_plate"], Is.EqualTo("DEPENDENCY_UNAVAILABLE"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(page.GetProperty("partial").GetBoolean(), Is.True);
+            Assert.That(page.GetProperty("total_count").GetInt32(), Is.EqualTo(1));
+            var item = page.GetProperty("items").EnumerateArray().Single();
+            Assert.That(item.GetProperty("order_id").GetGuid(), Is.EqualTo(OrderId));
+            Assert.That(item.GetProperty("license_plate").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(Issues(page), Is.EqualTo(new Dictionary<string, string>
+                { ["items.license_plate"] = "DEPENDENCY_UNAVAILABLE" }));
+        });
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task AnEmptyPageOrFailedOrderReadDoesNotTriggerBatchLookup(bool emptyPage)
+    {
+        var primaryReads = 0;
+        await using var host = new CompositorHost((request, _) =>
+        {
+            Assert.That(request.RequestUri!.Host, Is.EqualTo("os.test"));
+            Assert.That(request.RequestUri.PathAndQuery, Is.EqualTo("/internal/orders/operational?page=4&pageSize=3"));
+            Interlocked.Increment(ref primaryReads);
+            return Task.FromResult(emptyPage ? Page(4, 3, 7) : new HttpResponseMessage(HttpStatusCode.Forbidden));
+        });
+        using var client = host.CreateActorClient();
+        using var response = await client.GetAsync("/Orders/operational?page=4&pageSize=3");
+
+        Assert.That(primaryReads, Is.EqualTo(1));
+        if (!emptyPage)
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
+            return;
+        }
+
+        var page = await ReadAsync(response);
+        Assert.Multiple(() =>
+        {
+            Assert.That(page.GetProperty("items").GetArrayLength(), Is.Zero);
+            Assert.That(page.GetProperty("page").GetInt32(), Is.EqualTo(4));
+            Assert.That(page.GetProperty("page_size").GetInt32(), Is.EqualTo(3));
+            Assert.That(page.GetProperty("total_count").GetInt32(), Is.EqualTo(7));
+            Assert.That(page.GetProperty("partial").GetBoolean(), Is.False);
+            Assert.That(Issues(page), Is.Empty);
+        });
     }
 
     [TestCase("abc1d23", "ABC1D23")]
@@ -325,7 +419,11 @@ public sealed class OrderCompositionTests
             received.Enqueue(url.PathAndQuery);
             return Task.FromResult(url.Host == "atendimento.test"
                 ? Vehicle(plate)
-                : Page(2, 1, 2, Summary(OrderId, VehicleId, "Delivered")));
+                : Page(2, 1, 2, $$"""
+                    {"order_id":"{{OrderId}}","vehicle_id":"{{VehicleId}}","status":"Delivered",
+                     "created_at":"2026-11-28T10:00:00Z","repair_completed_at":"2026-11-28T10:35:00Z",
+                     "duration_seconds":2100}
+                    """));
         });
         using var client = host.CreateActorClient();
         using var response = await client.GetAsync($"/Orders?vehicleLicensePlate={input}&page=2&pageSize=1");
@@ -335,6 +433,14 @@ public sealed class OrderCompositionTests
         {
             Assert.That(received, Is.EqualTo(new[]
                 { $"/Vehicles?licensePlate={plate}", $"/internal/orders?vehicleId={VehicleId:D}&page=2&pageSize=1" }));
+            Assert.That(item.EnumerateObject().Select(field => field.Name), Is.EquivalentTo(new[]
+                { "order_id", "status", "created_at", "repair_completed_at", "duration_seconds", "license_plate" }));
+            Assert.That(item.GetProperty("order_id").GetGuid(), Is.EqualTo(OrderId));
+            Assert.That(item.GetProperty("created_at").GetDateTimeOffset(),
+                Is.EqualTo(new DateTimeOffset(2026, 11, 28, 10, 0, 0, TimeSpan.Zero)));
+            Assert.That(item.GetProperty("repair_completed_at").GetDateTimeOffset(),
+                Is.EqualTo(new DateTimeOffset(2026, 11, 28, 10, 35, 0, TimeSpan.Zero)));
+            Assert.That(item.GetProperty("duration_seconds").GetInt64(), Is.EqualTo(2100));
             Assert.That(item.GetProperty("status").GetString(), Is.EqualTo("Delivered"));
             Assert.That(item.GetProperty("license_plate").GetString(), Is.EqualTo(plate));
             Assert.That(page.GetProperty("total_count").GetInt32(), Is.EqualTo(2));
@@ -360,6 +466,33 @@ public sealed class OrderCompositionTests
         }
         else
             Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
+    }
+
+    [TestCase(1, true)]
+    [TestCase(2, false)]
+    public async Task SearchRejectsAnOrderPageWithTheWrongVehicleOrPageNumber(int returnedPage, bool matchingVehicle)
+    {
+        var paths = new ConcurrentQueue<string>();
+        await using var host = new CompositorHost((request, _) =>
+        {
+            var url = request.RequestUri!;
+            paths.Enqueue(url.PathAndQuery);
+            return Task.FromResult(url.Host switch
+            {
+                "atendimento.test" => Vehicle(),
+                "os.test" => Page(returnedPage, 1, 2,
+                    Summary(OrderId, matchingVehicle ? VehicleId : OtherVehicleId, "Delivered")),
+                _ => throw new AssertionException("Destino inesperado.")
+            });
+        });
+        using var client = host.CreateActorClient();
+        using var response = await client.GetAsync("/Orders?vehicleLicensePlate=ABC1D23&page=2&pageSize=1");
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
+            Assert.That(paths, Is.EqualTo(new[]
+                { "/Vehicles?licensePlate=ABC1D23", $"/internal/orders?vehicleId={VehicleId:D}&page=2&pageSize=1" }));
+        });
     }
 
     [TestCase("Mechanic", "Mechanic", "match", HttpStatusCode.OK)]
@@ -432,12 +565,12 @@ public sealed class OrderCompositionTests
          "quantity":1,"name":"Peça","unit_price":8}]}
         """);
 
-    private static HttpResponseMessage Payment(int version, string status, bool withCharge = false)
+    private static HttpResponseMessage Payment(int version, string status, int? chargeVersion = null, bool withPayment = false)
     {
-        var charge = withCharge ? $$"""
-            {"charge_id":"{{Guid.NewGuid()}}","quote_version":{{version}},"status":"PAID","amount":60,"currency":"BRL"}
+        var charge = chargeVersion is not null ? $$"""
+            {"charge_id":"{{Guid.NewGuid()}}","quote_version":{{chargeVersion}},"status":"PAID","amount":60,"currency":"BRL"}
             """ : "null";
-        var payment = withCharge ? """{"status":"APPROVED","confirmed_at":"2026-11-28T11:00:00Z"}""" : "null";
+        var payment = withPayment ? """{"status":"APPROVED","confirmed_at":"2026-11-28T11:00:00Z"}""" : "null";
         return Json($$"""
             {"order_id":"{{OrderId}}","quote":{"version":{{version}},"status":"{{status}}","issued_at":"2026-11-28T10:00:00Z",
              "currency":"BRL","items":[{"type":"SERVICE","description":"Serviço","quantity":2,"unit_price":30,"subtotal":60}],"total":60},

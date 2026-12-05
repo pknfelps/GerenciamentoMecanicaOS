@@ -80,6 +80,20 @@ dotnet test GerenciamentoMecanicaOS.slnx -c Release
 
 Os testes HTTP usam PostgreSQL 16.15 descartável via Testcontainers e simulam os serviços externos. Para usar PostgreSQL local, aponte `OS_TEST_DB_CONNECTION` para a conexão de inicialização de um database descartável e vazio. Defina também `OS_TEST_APP_DB_CONNECTION` para exercitar o papel de aplicação provisionado nesse database.
 
+### Cobertura de linhas
+
+Com o `dotnet-coverage` disponível e as dependências locais dos testes acima em execução, rode na raiz:
+
+```sh
+dotnet build GerenciamentoMecanicaOS.slnx -c Release
+dotnet-coverage collect "dotnet test GerenciamentoMecanicaOS.slnx -c Release --no-build --no-restore" --settings coverage.config.xml --output artifacts/coverage/OS.cobertura.xml --output-format cobertura
+```
+
+O relatório Cobertura conta as linhas executáveis e cobertas do assembly `GerenciamentoMecanicaOS`.
+O filtro exclui assemblies de teste e dependências externas. O código marcado como gerado também fica fora da medição. A solução executa os testes do compositor em conjunto. O assembly do compositor fica fora da métrica do serviço de OS.
+
+Para incluir os testes do SQS na coleta, defina `SAGA_SQS_TEST_MANIFEST` conforme a seção [Publicador da outbox](#publicador-da-outbox).
+
 ## Publicador da outbox
 
 Ative o publicador com `Outbox__Enabled=true`, configure `Outbox__Region` e informe os nomes das filas em `Outbox__QueueNames__GenerateQuote`, `Outbox__QueueNames__RepairCompleted`. Configure `Outbox__QueueNames__SendEmail` ao ativar o fluxo de e-mail operacional. O processo usa as credenciais AWS do workload.
