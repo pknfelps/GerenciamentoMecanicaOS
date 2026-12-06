@@ -1,4 +1,5 @@
 using Amazon.SQS;
+using GerenciamentoMecanicaOS.Infrastructure.Configuration;
 using Npgsql;
 
 namespace GerenciamentoMecanicaOS.Infrastructure.Messaging;
@@ -35,7 +36,7 @@ internal static class OutboxRegistration
         services.AddHostedService<OutboxWorker>();
     }
 
-    public static async Task<int> ResumeAsync(string[] args, IConfiguration configuration)
+    public static async Task<int> ResumeAsync(string[] args, ConfigurationManager configuration)
     {
         if (args is not [_, var id] || !Guid.TryParseExact(id, "D", out var messageId) || messageId == Guid.Empty)
         {
@@ -43,6 +44,7 @@ internal static class OutboxRegistration
             return 2;
         }
 
+        await AwsRuntimeSecrets.ConfigureAsync(configuration, readJwt: false);
         var connection = configuration.GetConnectionString("DefaultConnection")
             ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
         await using var dataSource = NpgsqlDataSource.Create(connection);

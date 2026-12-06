@@ -1,11 +1,13 @@
 using GerenciamentoMecanica.OpenApi;
 using GerenciamentoMecanicaOS.Infrastructure.Authentication;
+using GerenciamentoMecanicaOS.Infrastructure.Configuration;
 using GerenciamentoMecanicaOS.Application;
 using GerenciamentoMecanicaOS.Infrastructure.Messaging;
 using GerenciamentoMecanicaOS.Domain;
 using GerenciamentoMecanicaOS.Infrastructure;
 using GerenciamentoMecanica.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
 using System.Text;
@@ -19,6 +21,7 @@ if (resumeOutbox)
     Environment.ExitCode = await OutboxRegistration.ResumeAsync(args, configuration);
     return;
 }
+await AwsRuntimeSecrets.ConfigureAsync(configuration);
 var connection = configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
 var issuer = configuration["Jwt:Issuer"] ?? throw new InvalidOperationException("JWT issuer not configured.");
@@ -44,7 +47,8 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
 });
 builder.Services.AddWorkloadAuthorization();
 builder.Services.AddControllers();
-builder.Services.AddHealthChecks();
+builder.Services.AddHealthChecks()
+    .AddCheck<OrderDatabaseHealthCheck>("postgresql", tags: ["ready"], timeout: TimeSpan.FromSeconds(2));
 builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(connection));
 builder.Services.AddOutbox(configuration);
 builder.Services.AddInbox(configuration);
@@ -106,7 +110,9 @@ app.UseMiddleware<OrderProblemMiddleware>();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
-app.MapHealthChecks("/health/live");
+app.MapHealthChecks("/health/startup", new HealthCheckOptions { Predicate = _ => false });
+app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
+app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });
 app.Run();
 
 public partial class Program { }
