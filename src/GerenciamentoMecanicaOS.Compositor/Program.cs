@@ -1,3 +1,4 @@
+using GerenciamentoMecanica.OpenApi;
 using GerenciamentoMecanicaOS.Compositor;
 using GerenciamentoMecanicaOS.Compositor.Reads;
 using System.Text.Json;
@@ -8,6 +9,8 @@ builder.Services.AddOrderReadClients();
 builder.Services.AddScoped<OrderComposition>();
 builder.Services.AddCompositorIdentity(builder.Configuration);
 builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower);
+
+builder.Services.AddPublicOpenApi();
 
 var app = builder.Build();
 app.UseAuthentication();

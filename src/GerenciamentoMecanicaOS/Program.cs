@@ -1,3 +1,4 @@
+using GerenciamentoMecanica.OpenApi;
 using GerenciamentoMecanicaOS.Infrastructure.Authentication;
 using GerenciamentoMecanicaOS.Application;
 using GerenciamentoMecanicaOS.Infrastructure.Messaging;
@@ -97,6 +98,8 @@ else
         .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
         .AddTypedClient<IAttendance>((http, _) => new AttendanceHttpClient(http, attendanceTokenFile));
 }
+
+builder.Services.AddPublicOpenApi();
 
 var app = builder.Build();
 app.UseMiddleware<OrderProblemMiddleware>();
