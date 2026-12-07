@@ -27,7 +27,19 @@ dotnet run --project src/GerenciamentoMecanicaOS --no-launch-profile -- --urls h
 dotnet run --project src/GerenciamentoMecanicaOS.Compositor --no-launch-profile -- --urls http://127.0.0.1:8081
 ~~~
 
-`GET /health/live` verifica o processo de cada aplicação.
+`GET /health/live` verifica o processo de cada aplicação. Em OS, `GET /health/startup` confirma que a configuração inicial foi carregada e `GET /health/ready` verifica o acesso ao schema de OS, à inbox e à outbox no PostgreSQL.
+
+## Imagem e Kubernetes
+
+~~~bash
+docker build -t mecanica/os:local .
+kubectl kustomize deploy/kubernetes/overlays/hom
+kubectl kustomize deploy/kubernetes/overlays/prd
+~~~
+
+Os overlays usam o namespace e o ServiceAccount `os`. O deploy substitui `pending` pelo digest publicado em `mecanica/os`. O Deployment executa a API HTTP, o consumidor SQS e o publicador da outbox no mesmo processo. O ConfigMap define a fila de entrada e os destinos de publicação por ambiente.
+
+OS lê `/mecanica/<ambiente>/database/os` e `/mecanica/<ambiente>/base/jwt` via Pod Identity. A imagem valida o certificado e o hostname do PostgreSQL com a CA regional do RDS. O comando `--resume-outbox` usa a mesma configuração de banco do Deployment. A disponibilidade das filas é verificada na subida do ambiente. A readiness usa o PostgreSQL, onde a outbox mantém os registros quando o envio ao SQS precisa ser retomado.
 
 ## Compositor de leitura
 
@@ -37,6 +49,18 @@ O projeto `GerenciamentoMecanicaOS.Compositor` tem configuração e publicação
 dotnet publish src/GerenciamentoMecanicaOS.Compositor -c Release
 dotnet test tests/GerenciamentoMecanicaOS.Compositor.Tests -c Release
 ~~~
+
+O build e os overlays do Compositor são independentes dos de OS.
+
+~~~bash
+docker build -f Dockerfile.compositor -t mecanica/compositor:local .
+kubectl kustomize deploy/kubernetes/compositor/overlays/hom
+kubectl kustomize deploy/kubernetes/compositor/overlays/prd
+~~~
+
+O deploy recebe o digest de `mecanica/compositor` e usa o Deployment, o contêiner e a ServiceAccount `compositor` no namespace `compositor`. O Pod projeta um token de leitura para cada API. A aplicação lê o Secret JWT do ambiente via Pod Identity na inicialização.
+
+`/health/startup` e `/health/live` verificam o processo. `/health/ready` exige a configuração de identidade e a prontidão da API de OS. As fontes complementares seguem a política de resposta parcial.
 
 O compositor expõe `GET /Orders/{id}/details`, `GET /Orders/operational` e `GET /Orders?vehicleLicensePlate=ABC1D23` ao perfil `Mechanic`. A fila e a busca aceitam `page` e `pageSize`, com página inicial 1 e tamanho padrão 20. O detalhe consulta OS primeiro e complementa em paralelo. Respostas parciais apontam os blocos indisponíveis em `issues`.
 
@@ -90,7 +114,7 @@ dotnet-coverage collect "dotnet test GerenciamentoMecanicaOS.slnx -c Release --n
 ```
 
 O relatório Cobertura conta as linhas executáveis e cobertas do assembly `GerenciamentoMecanicaOS`.
-O filtro exclui assemblies de teste e dependências externas. O código marcado como gerado também fica fora da medição. A solução executa os testes do compositor em conjunto. O assembly do compositor fica fora da métrica do serviço de OS.
+O filtro exclui assemblies de teste e dependências externas. O código marcado como gerado também fica fora da medição. A solução executa os testes do Compositor em conjunto. A CI mantém o gate de cobertura global de OS e coleta a cobertura do Compositor com `coverage.sonar.config.xml` para a análise de código novo no SonarQube Cloud.
 
 Para incluir os testes do SQS na coleta, defina `SAGA_SQS_TEST_MANIFEST` conforme a seção [Publicador da outbox](#publicador-da-outbox).
 

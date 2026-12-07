@@ -1,0 +1,13 @@
+**
+!.dockerignore
+!Dockerfile
+!src/
+!src/GerenciamentoMecanicaOS/
+!src/GerenciamentoMecanicaOS/**
+!src/Shared/
+!src/Shared/**
+**/bin
+**/obj
+!deploy/
+!deploy/certificates/
+!deploy/certificates/rds-ca.pem

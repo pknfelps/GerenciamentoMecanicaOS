@@ -1,0 +1,17 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - deployment.yaml
+  - service.yaml
+  - service-account.yaml
+
+configMapGenerator:
+  - name: os-runtime
+    literals:
+      - AWS_REGION=us-east-1
+      - AWS_EC2_METADATA_DISABLED=true
+      - Inbox__Enabled=true
+      - Inbox__Region=us-east-1
+      - Outbox__Enabled=true
+      - Outbox__Region=us-east-1

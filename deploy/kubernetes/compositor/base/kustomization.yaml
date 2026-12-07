@@ -1,0 +1,21 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - deployment.yaml
+  - service.yaml
+  - service-account.yaml
+
+configMapGenerator:
+  - name: compositor-runtime
+    literals:
+      - AWS_REGION=us-east-1
+      - AWS_EC2_METADATA_DISABLED=true
+      - ReadServices__Orders=https://os.os.svc.cluster.local:8443
+      - ReadServices__ServiceAccountTokens__Orders=/var/run/secrets/mecanica/read/os
+      - ReadServices__Attendance=https://atendimento.atendimento.svc.cluster.local:8443
+      - ReadServices__ServiceAccountTokens__Attendance=/var/run/secrets/mecanica/read/atendimento
+      - ReadServices__CatalogStock=https://catalogo-estoque.catalogo-estoque.svc.cluster.local:8443
+      - ReadServices__ServiceAccountTokens__CatalogStock=/var/run/secrets/mecanica/read/catalogo-estoque
+      - ReadServices__Payment=https://pagamento.pagamento.svc.cluster.local:8443
+      - ReadServices__ServiceAccountTokens__Payment=/var/run/secrets/mecanica/read/pagamento

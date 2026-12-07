@@ -1,0 +1,26 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: os
+
+resources:
+  - ../../base
+
+images:
+  - name: os
+    newName: 121754142617.dkr.ecr.us-east-1.amazonaws.com/mecanica/os
+    newTag: pending
+
+configMapGenerator:
+  - name: os-runtime
+    behavior: merge
+    literals:
+      - ASPNETCORE_ENVIRONMENT=Staging
+      - Runtime__DatabaseSecretId=/mecanica/hom/database/os
+      - Runtime__JwtSecretId=/mecanica/hom/base/jwt
+      - Jwt__Issuer=mecanica-hom-auth
+      - Jwt__Audience=mecanica-hom-api
+      - Inbox__QueueName=mecanica-hom-os-inbox
+      - Outbox__QueueNames__GenerateQuote=mecanica-hom-pagamento-inbox
+      - Outbox__QueueNames__RepairCompleted=mecanica-hom-catalogo-estoque-inbox
+      - Outbox__QueueNames__SendEmail=mecanica-hom-email-operacional-inbox

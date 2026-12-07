@@ -17,12 +17,13 @@ concurrency:
 jobs:
   coverage:
     name: Coverage
-    uses: pknfelps/GerenciamentoMecanicaInfraestrutura/.github/workflows/reusable-dotnet-coverage.yml@c30b4c5bb1dfac1ce052a8d9eb8ebd0b434e09d1
+    uses: pknfelps/GerenciamentoMecanicaInfraestrutura/.github/workflows/reusable-dotnet-coverage.yml@86b67e317af199baa3b5539332046ce6df6780ef
     with:
       solution: GerenciamentoMecanicaOS.slnx
       assembly: GerenciamentoMecanicaOS
       saga_sqs: true
       sonar_project_key: ${{ vars.SONAR_PROJECT_KEY }}
       sonar_organization: ${{ vars.SONAR_ORGANIZATION }}
+      sonar_test_project: tests/GerenciamentoMecanicaOS.Compositor.Tests/GerenciamentoMecanicaOS.Compositor.Tests.csproj
     secrets:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

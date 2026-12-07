@@ -1,0 +1,88 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: compositor
+  labels:
+    app.kubernetes.io/name: compositor
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: compositor
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: compositor
+    spec:
+      serviceAccountName: compositor
+      automountServiceAccountToken: false
+      volumes:
+        - name: owner-tokens
+          projected:
+            sources:
+            - serviceAccountToken:
+                audience: mecanica:os
+                expirationSeconds: 600
+                path: os
+            - serviceAccountToken:
+                audience: mecanica:atendimento
+                expirationSeconds: 600
+                path: atendimento
+            - serviceAccountToken:
+                audience: mecanica:catalogo-estoque
+                expirationSeconds: 600
+                path: catalogo-estoque
+            - serviceAccountToken:
+                audience: mecanica:pagamento
+                expirationSeconds: 600
+                path: pagamento
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: compositor
+          image: compositor:pending
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: compositor-runtime
+          volumeMounts:
+            - name: owner-tokens
+              mountPath: /var/run/secrets/mecanica/read
+              readOnly: true
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 300m
+              memory: 256Mi
+          startupProbe:
+            httpGet:
+              path: /health/startup
+              port: http
+            periodSeconds: 5
+            failureThreshold: 12
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3

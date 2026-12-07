@@ -14,14 +14,56 @@ public sealed class ReadClientsTests
     private static readonly Guid VehicleId = Guid.Parse("6fb6b956-a40f-4d43-ac93-6fa85984ed24");
     private static readonly Guid ServiceId = Guid.Parse("8dcc551f-5c3a-4746-8f51-a18be6107a2f");
 
-    [Test]
-    public async Task HealthEndpointStartsWithoutDatabaseOrDownstreamCalls()
+    [TestCase("/health/startup")]
+    [TestCase("/health/live")]
+    public async Task HealthEndpointsStartWithoutDatabaseOrDownstreamCalls(string path)
     {
         await using var host = new WebApplicationFactory<Program>();
         using var client = host.CreateClient();
-        using var response = await client.GetAsync("/health/live");
+        using var response = await client.GetAsync(path);
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         Assert.That(await response.Content.ReadAsStringAsync(), Is.EqualTo("Healthy"));
+    }
+
+    [Test]
+    public async Task ReadinessRequiresUserIdentityConfiguration()
+    {
+        await using var host = new WebApplicationFactory<Program>();
+        using var client = host.CreateClient();
+        using var response = await client.GetAsync("/health/ready");
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
+    }
+
+    [TestCase(HttpStatusCode.OK, HttpStatusCode.OK)]
+    [TestCase(HttpStatusCode.ServiceUnavailable, HttpStatusCode.ServiceUnavailable)]
+    public async Task ReadinessChecksOnlyTheOrdersApiWithItsOwnToken(HttpStatusCode upstream, HttpStatusCode expected)
+    {
+        var requests = 0;
+        await using var host = new CompositorHost((request, _) =>
+        {
+            requests++;
+            Assert.That(request.RequestUri!.AbsoluteUri, Is.EqualTo("https://os.test/health/ready"));
+            Assert.That(request.Headers.Authorization?.Parameter, Is.EqualTo("test-sa-os.test"));
+            return Task.FromResult(new HttpResponseMessage(upstream));
+        });
+        using var client = host.CreateClient();
+        using var response = await client.GetAsync("/health/ready");
+
+        Assert.That(response.StatusCode, Is.EqualTo(expected));
+        Assert.That(requests, Is.EqualTo(1));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ReadinessReportsUnavailableOnConnectionFailureOrTimeout(bool timeout)
+    {
+        await using var host = new CompositorHost((_, _) => Task.FromException<HttpResponseMessage>(
+            timeout ? new TaskCanceledException("Upstream timeout.") : new HttpRequestException("Connection refused.")));
+        using var client = host.CreateClient();
+        using var response = await client.GetAsync("/health/ready");
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
     }
 
     [Test]
