@@ -73,6 +73,25 @@ public class AwsRuntimeSecretsTests
         Assert.ThrowsAsync<InvalidOperationException>(() => AwsRuntimeSecrets.ConfigureAsync(configuration));
     }
 
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task AppliesAwsConfigurationForTheWebProcessOrOutboxRecovery(bool readJwt)
+    {
+        using var configuration = new ConfigurationManager
+        {
+            ["Runtime:DatabaseSecretId"] = DatabaseId,
+            ["Runtime:JwtSecretId"] = JwtId
+        };
+        var secrets = new TestSecrets(DatabasePayload, $$"""{"key":"{{SigningKey}}"}""");
+
+        await AwsRuntimeSecrets.ConfigureAsync(configuration, _ => secrets, readJwt);
+
+        var connection = new NpgsqlConnectionStringBuilder(configuration.GetConnectionString("DefaultConnection"));
+        Assert.That(connection.Database, Is.EqualTo("mecanica_os"));
+        Assert.That(configuration["Jwt:Key"], Is.EqualTo(readJwt ? SigningKey : null));
+        Assert.That(secrets.Requests, Is.EqualTo(readJwt ? new[] { DatabaseId, JwtId } : new[] { DatabaseId }));
+    }
+
     private sealed class TestSecrets(string databasePayload, string jwtPayload)
         : AmazonSecretsManagerClient(new AnonymousAWSCredentials(), RegionEndpoint.USEast1)
     {

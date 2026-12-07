@@ -7,6 +7,7 @@
     <OpenApiGenerateDocumentsOptions>--document-name v1 --file-name openapi --openapi-version OpenApi3_0</OpenApiGenerateDocumentsOptions>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="GerenciamentoMecanicaOS.Compositor.Tests" />
     <Compile Include="../GerenciamentoMecanicaOS/Infrastructure/Authentication/GatewayUserIdentity.cs" Link="GatewayUserIdentity.cs" />
     <PackageReference Include="AWSSDK.SecretsManager" Version="4.1.1.2" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.9" />

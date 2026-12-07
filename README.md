@@ -114,7 +114,7 @@ dotnet-coverage collect "dotnet test GerenciamentoMecanicaOS.slnx -c Release --n
 ```
 
 O relatório Cobertura conta as linhas executáveis e cobertas do assembly `GerenciamentoMecanicaOS`.
-O filtro exclui assemblies de teste e dependências externas. O código marcado como gerado também fica fora da medição. A solução executa os testes do compositor em conjunto. O assembly do compositor fica fora da métrica do serviço de OS.
+O filtro exclui assemblies de teste e dependências externas. O código marcado como gerado também fica fora da medição. A solução executa os testes do Compositor em conjunto. A CI mantém o gate de cobertura global de OS e coleta a cobertura do Compositor com `coverage.sonar.config.xml` para a análise de código novo no SonarQube Cloud.
 
 Para incluir os testes do SQS na coleta, defina `SAGA_SQS_TEST_MANIFEST` conforme a seção [Publicador da outbox](#publicador-da-outbox).
 

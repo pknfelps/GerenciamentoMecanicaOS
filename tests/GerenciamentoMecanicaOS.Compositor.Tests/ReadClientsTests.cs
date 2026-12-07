@@ -54,6 +54,18 @@ public sealed class ReadClientsTests
         Assert.That(requests, Is.EqualTo(1));
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ReadinessReportsUnavailableOnConnectionFailureOrTimeout(bool timeout)
+    {
+        await using var host = new CompositorHost((_, _) => Task.FromException<HttpResponseMessage>(
+            timeout ? new TaskCanceledException("Upstream timeout.") : new HttpRequestException("Connection refused.")));
+        using var client = host.CreateClient();
+        using var response = await client.GetAsync("/health/ready");
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
+    }
+
     [Test]
     public async Task HostedClientsReadFromTheFourOwnersUsingTheirOwnContracts()
     {
