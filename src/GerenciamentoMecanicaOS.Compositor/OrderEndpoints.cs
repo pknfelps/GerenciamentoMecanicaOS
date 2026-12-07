@@ -11,7 +11,7 @@ internal static partial class OrderEndpoints
     {
         var orders = app.MapGroup("/Orders").RequireAuthorization(CompositorIdentity.MechanicPolicy);
         orders.MapGet("/{id:guid}/details", GetDetailsAsync)
-            .WithName("GetOrderDetails").Produces(401).Produces(403).ProducesProblem(400).ProducesProblem(404).ProducesProblem(503);
+            .WithName(OrderOpenApi.DetailsOperation).Produces(401).Produces(403).ProducesProblem(400).ProducesProblem(404).ProducesProblem(503);
         orders.MapGet("/operational", ListOperationalAsync)
             .WithName("ListOperationalOrders").Produces(401).Produces(403).ProducesProblem(400).ProducesProblem(503);
         orders.MapGet("", FindByPlateAsync)

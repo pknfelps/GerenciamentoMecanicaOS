@@ -1,11 +1,12 @@
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 
 namespace GerenciamentoMecanica.OpenApi;
 
 internal static class PublicOpenApi
 {
-    public static IServiceCollection AddPublicOpenApi(this IServiceCollection services) =>
+    public static IServiceCollection AddPublicOpenApi(this IServiceCollection services, Action<OpenApiOptions>? configure = null) =>
         services.AddOpenApi(options =>
         {
             options.OpenApiVersion = OpenApiSpecVersion.OpenApi3_0;
@@ -31,5 +32,6 @@ internal static class PublicOpenApi
                     operation.Security = [new OpenApiSecurityRequirement { [new OpenApiSecuritySchemeReference("Bearer", context.Document)] = [] }];
                 return Task.CompletedTask;
             });
+            configure?.Invoke(options);
         });
 }

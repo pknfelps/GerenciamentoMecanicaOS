@@ -13,7 +13,7 @@ builder.Services.AddScoped<OrderComposition>();
 builder.Services.AddCompositorIdentity(builder.Configuration);
 builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower);
 
-builder.Services.AddPublicOpenApi();
+builder.Services.AddPublicOpenApi(OrderOpenApi.Configure);
 
 var app = builder.Build();
 app.UseAuthentication();
