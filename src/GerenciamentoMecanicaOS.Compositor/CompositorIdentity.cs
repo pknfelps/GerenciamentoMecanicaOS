@@ -9,12 +9,17 @@ internal static class CompositorIdentity
 {
     public const string MechanicPolicy = "Mechanic";
 
+    internal static bool IsConfigured(IConfiguration configuration) =>
+        !string.IsNullOrWhiteSpace(configuration["Jwt:Issuer"]) &&
+        !string.IsNullOrWhiteSpace(configuration["Jwt:Audience"]) &&
+        configuration["Jwt:Key"] is { Length: >= 32 };
+
     public static void AddCompositorIdentity(this IServiceCollection services, IConfiguration configuration)
     {
         var issuer = configuration["Jwt:Issuer"];
         var audience = configuration["Jwt:Audience"];
         var key = configuration["Jwt:Key"];
-        var ready = !string.IsNullOrWhiteSpace(issuer) && !string.IsNullOrWhiteSpace(audience) && key is { Length: >= 32 };
+        var ready = IsConfigured(configuration);
 
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
         {

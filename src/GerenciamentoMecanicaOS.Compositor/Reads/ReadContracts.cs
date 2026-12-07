@@ -2,6 +2,7 @@ namespace GerenciamentoMecanicaOS.Compositor.Reads;
 
 public interface IOrderReader
 {
+    Task<bool> IsReadyAsync(CancellationToken cancellationToken);
     Task<OrderReadModel?> FindAsync(Guid orderId, CancellationToken cancellationToken);
     Task<OrderSummaryReadPage> ListOperationalAsync(int page, int pageSize, CancellationToken cancellationToken);
     Task<OrderSummaryReadPage> FindByVehicleAsync(Guid vehicleId, int page, int pageSize, CancellationToken cancellationToken);

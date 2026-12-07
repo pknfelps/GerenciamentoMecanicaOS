@@ -50,6 +50,18 @@ dotnet publish src/GerenciamentoMecanicaOS.Compositor -c Release
 dotnet test tests/GerenciamentoMecanicaOS.Compositor.Tests -c Release
 ~~~
 
+O build e os overlays do Compositor são independentes dos de OS.
+
+~~~bash
+docker build -f Dockerfile.compositor -t mecanica/compositor:local .
+kubectl kustomize deploy/kubernetes/compositor/overlays/hom
+kubectl kustomize deploy/kubernetes/compositor/overlays/prd
+~~~
+
+O deploy recebe o digest de `mecanica/compositor` e usa o Deployment, o contêiner e a ServiceAccount `compositor` no namespace `compositor`. O Pod projeta um token de leitura para cada API. A aplicação lê o Secret JWT do ambiente via Pod Identity na inicialização.
+
+`/health/startup` e `/health/live` verificam o processo. `/health/ready` exige a configuração de identidade e a prontidão da API de OS. As fontes complementares seguem a política de resposta parcial.
+
 O compositor expõe `GET /Orders/{id}/details`, `GET /Orders/operational` e `GET /Orders?vehicleLicensePlate=ABC1D23` ao perfil `Mechanic`. A fila e a busca aceitam `page` e `pageSize`, com página inicial 1 e tamanho padrão 20. O detalhe consulta OS primeiro e complementa em paralelo. Respostas parciais apontam os blocos indisponíveis em `issues`.
 
 Até a integração com o Gateway, configure os mesmos valores de `Jwt__Issuer`, `Jwt__Audience` e `Jwt__Key` do ambiente para validar o usuário na entrada. Configure `ReadServices__ServiceAccountTokens__Orders`, `ReadServices__ServiceAccountTokens__Attendance`, `ReadServices__ServiceAccountTokens__CatalogStock` e `ReadServices__ServiceAccountTokens__Payment` com os caminhos absolutos dos arquivos projetados para cada destinatário. O compositor lê esses tokens a cada chamada.

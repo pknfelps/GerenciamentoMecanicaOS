@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../GerenciamentoMecanicaOS/Infrastructure/Authentication/GatewayUserIdentity.cs" Link="GatewayUserIdentity.cs" />
+    <PackageReference Include="AWSSDK.SecretsManager" Version="4.1.1.2" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.9" />
     <PackageReference Include="Microsoft.Extensions.ApiDescription.Server" Version="10.0.9" PrivateAssets="all" />
     <PackageReference Include="Microsoft.OpenApi" Version="2.9.0" />
@@ -15,5 +16,6 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Shared/PublicOpenApi.cs" Link="PublicOpenApi.cs" />
+    <Compile Include="../Shared/RuntimeJwtSecret.cs" Link="RuntimeJwtSecret.cs" />
   </ItemGroup>
 </Project>

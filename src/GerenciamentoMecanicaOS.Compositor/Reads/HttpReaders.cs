@@ -5,6 +5,12 @@ namespace GerenciamentoMecanicaOS.Compositor.Reads;
 
 internal sealed class OrderHttpReader(HttpClient client) : IOrderReader
 {
+    public async Task<bool> IsReadyAsync(CancellationToken cancellationToken)
+    {
+        using var response = await client.GetAsync("health/ready", HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        return response.StatusCode == HttpStatusCode.OK;
+    }
+
     public async Task<OrderReadModel?> FindAsync(Guid orderId, CancellationToken cancellationToken)
     {
         var order = await ReadHttp.FindAsync<OrderReadModel>(client, $"internal/orders/{orderId:D}", orderId,

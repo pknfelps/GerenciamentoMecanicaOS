@@ -1,0 +1,14 @@
+**
+!Dockerfile.compositor
+!Dockerfile.compositor.dockerignore
+!src/
+!src/GerenciamentoMecanicaOS.Compositor/
+!src/GerenciamentoMecanicaOS.Compositor/**
+!src/GerenciamentoMecanicaOS/
+!src/GerenciamentoMecanicaOS/Infrastructure/
+!src/GerenciamentoMecanicaOS/Infrastructure/Authentication/
+!src/GerenciamentoMecanicaOS/Infrastructure/Authentication/GatewayUserIdentity.cs
+!src/Shared/
+!src/Shared/**
+**/bin
+**/obj

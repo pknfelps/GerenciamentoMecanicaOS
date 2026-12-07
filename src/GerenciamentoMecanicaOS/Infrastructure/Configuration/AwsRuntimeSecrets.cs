@@ -1,6 +1,7 @@
 using Amazon;
 using Amazon.SecretsManager;
 using Amazon.SecretsManager.Model;
+using GerenciamentoMecanica.Authentication;
 using Npgsql;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -56,12 +57,7 @@ internal static class AwsRuntimeSecrets
             ["ConnectionStrings:DefaultConnection"] = connection.ConnectionString
         };
         if (jwtSecretId is not null)
-        {
-            var jwt = await ReadSecretAsync<JwtSecret>(client, jwtSecretId, cancellationToken);
-            if (string.IsNullOrWhiteSpace(jwt.Key) || jwt.Key.Length < 32)
-                throw new InvalidOperationException("The JWT runtime secret does not contain a valid signing key.");
-            values["Jwt:Key"] = jwt.Key;
-        }
+            values["Jwt:Key"] = await RuntimeJwtSecret.ReadAsync(client, jwtSecretId, cancellationToken);
 
         return values;
     }
@@ -87,6 +83,4 @@ internal static class AwsRuntimeSecrets
 
     private sealed record DatabaseSecret(
         string? Host, int Port, [property: JsonPropertyName("dbname")] string? Database, string? Username, string? Password);
-
-    private sealed record JwtSecret(string? Key);
 }
