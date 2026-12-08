@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: compositor-gateway
+spec:
+  type: NodePort
+  externalTrafficPolicy: Local
+  selector:
+    app.kubernetes.io/name: compositor
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      nodePort: 30085
+      protocol: TCP
