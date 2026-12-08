@@ -41,6 +41,9 @@ spec:
                 audience: mecanica:pagamento
                 expirationSeconds: 600
                 path: pagamento
+        - name: internal-service-ca
+          configMap:
+            name: internal-service-ca
       securityContext:
         runAsNonRoot: true
         seccompProfile:
@@ -57,6 +60,9 @@ spec:
           volumeMounts:
             - name: owner-tokens
               mountPath: /var/run/secrets/mecanica/read
+              readOnly: true
+            - name: internal-service-ca
+              mountPath: /etc/mecanica/internal-ca
               readOnly: true
           securityContext:
             allowPrivilegeEscalation: false

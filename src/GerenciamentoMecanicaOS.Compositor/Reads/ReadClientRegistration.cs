@@ -1,3 +1,5 @@
+using GerenciamentoMecanica.Transport;
+
 namespace GerenciamentoMecanicaOS.Compositor.Reads;
 
 internal static class ReadClientRegistration
@@ -27,7 +29,8 @@ internal static class ReadClientRegistration
             client.BaseAddress = address;
             client.Timeout = timeout;
         })
-        .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+        .ConfigurePrimaryHttpMessageHandler(provider =>
+            InternalServiceTransport.Create(provider.GetRequiredService<IConfiguration>(), useProxy: true))
         .AddHttpMessageHandler(provider =>
         {
             var settings = provider.GetRequiredService<IConfiguration>();

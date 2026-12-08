@@ -18,5 +18,6 @@
   <ItemGroup>
     <Compile Include="../Shared/PublicOpenApi.cs" Link="PublicOpenApi.cs" />
     <Compile Include="../Shared/RuntimeJwtSecret.cs" Link="RuntimeJwtSecret.cs" />
+    <Compile Include="../Shared/InternalServiceTransport.cs" Link="InternalServiceTransport.cs" />
   </ItemGroup>
 </Project>

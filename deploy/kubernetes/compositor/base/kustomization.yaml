@@ -11,6 +11,7 @@ configMapGenerator:
     literals:
       - AWS_REGION=us-east-1
       - AWS_EC2_METADATA_DISABLED=true
+      - InternalTls__CaFile=/etc/mecanica/internal-ca/ca.crt
       - ReadServices__Orders=https://os.os.svc.cluster.local:8443
       - ReadServices__ServiceAccountTokens__Orders=/var/run/secrets/mecanica/read/os
       - ReadServices__Attendance=https://atendimento.atendimento.svc.cluster.local:8443
