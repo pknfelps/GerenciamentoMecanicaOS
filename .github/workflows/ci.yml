@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [develop, main]
   push:
-    branches: [feature/req-06-cobertura-testes-por-servico]
+    branches: [develop, main]
   workflow_dispatch:
 
 permissions:
@@ -15,9 +15,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  coverage:
-    name: Coverage
-    uses: pknfelps/GerenciamentoMecanicaInfraestrutura/.github/workflows/reusable-dotnet-coverage.yml@86b67e317af199baa3b5539332046ce6df6780ef
+  ci:
+    name: Service CI
+    uses: pknfelps/GerenciamentoMecanicaInfraestrutura/.github/workflows/reusable-service-ci.yml@86b67e317af199baa3b5539332046ce6df6780ef
     with:
       solution: GerenciamentoMecanicaOS.slnx
       assembly: GerenciamentoMecanicaOS
@@ -25,5 +25,14 @@ jobs:
       sonar_project_key: ${{ vars.SONAR_PROJECT_KEY }}
       sonar_organization: ${{ vars.SONAR_ORGANIZATION }}
       sonar_test_project: tests/GerenciamentoMecanicaOS.Compositor.Tests/GerenciamentoMecanicaOS.Compositor.Tests.csproj
+      kubernetes_overlays: |
+        deploy/kubernetes/overlays/hom
+        deploy/kubernetes/overlays/prd
+        deploy/kubernetes/compositor/overlays/hom
+        deploy/kubernetes/compositor/overlays/prd
+      openapi_projects: '{"os":"src/GerenciamentoMecanicaOS/GerenciamentoMecanicaOS.csproj","compositor":"src/GerenciamentoMecanicaOS.Compositor/GerenciamentoMecanicaOS.Compositor.csproj"}'
+      dockerfiles: |
+        Dockerfile
+        Dockerfile.compositor
     secrets:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
