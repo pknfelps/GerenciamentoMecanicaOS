@@ -5,8 +5,8 @@ namespace GerenciamentoMecanicaOS.Compositor.Reads;
 internal sealed class OrderComposition(IServiceProvider services, ILogger<OrderComposition> logger)
 {
     internal const string DependencyUnavailable = "DEPENDENCY_UNAVAILABLE";
-    private const string DataMissing = "DATA_MISSING";
-    private const string NotGenerated = "NOT_GENERATED";
+    internal const string DataMissing = "DATA_MISSING";
+    internal const string NotGenerated = "NOT_GENERATED";
     private static readonly TimeSpan OrderDeadline = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan ComplementDeadline = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan TotalDeadline = TimeSpan.FromSeconds(4);
