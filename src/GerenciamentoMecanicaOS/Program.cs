@@ -6,6 +6,7 @@ using GerenciamentoMecanicaOS.Infrastructure.Messaging;
 using GerenciamentoMecanicaOS.Domain;
 using GerenciamentoMecanicaOS.Infrastructure;
 using GerenciamentoMecanica.Authentication;
+using GerenciamentoMecanica.Transport;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.IdentityModel.Tokens;
@@ -76,7 +77,7 @@ else
         http.Timeout = TimeSpan.FromSeconds(2);
     })
         .RedactLoggedHeaders(_ => true)
-        .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false, UseProxy = false })
+        .ConfigurePrimaryHttpMessageHandler(() => InternalServiceTransport.Create(configuration))
         .AddTypedClient<IReservations>((http, _) => new CatalogStockHttpClient(http, catalogStockTokenFile));
 }
 
@@ -99,7 +100,7 @@ else
         http.BaseAddress = baseAddress;
         http.Timeout = TimeSpan.FromSeconds(2);
     })
-        .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+        .ConfigurePrimaryHttpMessageHandler(() => InternalServiceTransport.Create(configuration, useProxy: true, useCookies: true))
         .AddTypedClient<IAttendance>((http, _) => new AttendanceHttpClient(http, attendanceTokenFile));
 }
 
