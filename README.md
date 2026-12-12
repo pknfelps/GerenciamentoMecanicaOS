@@ -20,6 +20,8 @@ psql -X --set=ON_ERROR_STOP=on --single-transaction --dbname=mecanica_os \
 
 Use um database vazio com os dois papéis provisionados. Para desenvolvimento com um único usuário local, aplique `sql/Init.sql` como o proprietário do database.
 
+O workflow de deploy usa os SQLs deste repositório, na mesma revisão da aplicação, para rodar o Job PostgreSQL antes do rollout. O Job aplica `sql/Init.sql` e `sql/GrantApplicationAccess.sql` com o papel de inicialização e executa `sql/VerifyReadiness.sql` com o papel de aplicação. Ao alterar a consulta de readiness da aplicação, atualize a verificação SQL junto.
+
 Configure `ConnectionStrings__DefaultConnection` com o papel `mecanica_os_app` no database de OS e `Jwt__Issuer`, `Jwt__Audience` e `Jwt__Key` para a validação atual da identidade do usuário. Use a chave fornecida pelo ambiente.
 
 ~~~bash
