@@ -2,14 +2,17 @@ using Amazon.Runtime;
 using Amazon.SQS;
 using Amazon.SQS.Model;
 using Dapper;
+using GerenciamentoMecanicaOS.Application;
+using GerenciamentoMecanicaOS.Domain;
 using Npgsql;
+using System.Text.Json;
 
 namespace GerenciamentoMecanicaOS.Infrastructure.Messaging;
 
 public sealed record OutboxDestinations(IReadOnlyDictionary<string, string> QueueNames);
 
 public sealed class OutboxPublisher(NpgsqlDataSource dataSource, IAmazonSQS sqs, OutboxDestinations destinations,
-    TimeProvider clock, ILogger<OutboxPublisher> logger)
+    TimeProvider clock, ILogger<OutboxPublisher> logger, IAttendance? attendance = null)
 {
     private const int MaxAttempts = 5;
     private static readonly TimeSpan SendTimeout = TimeSpan.FromSeconds(10);
@@ -28,7 +31,26 @@ public sealed class OutboxPublisher(NpgsqlDataSource dataSource, IAmazonSQS sqs,
             return false;
 
         // Keep the lock until the bounded send and state update complete so concurrent workers skip this row.
-        var error = await SendAsync(message, cancellationToken);
+        string? error = null;
+        if (message.Type == "SendEmail")
+        {
+            try
+            {
+                var prepared = await OperationalEmail.PrepareAsync(message.Id, message.OrderId, message.Body,
+                    attendance, cancellationToken);
+                var stored = await connection.QuerySingleAsync<string>(new CommandDefinition("""
+                    UPDATE order_outbox SET payload = CAST(@Body AS jsonb) WHERE message_id = @Id
+                    RETURNING payload::text
+                    """, new { message.Id, Body = prepared }, transaction, cancellationToken: cancellationToken));
+                message = message with { Body = stored };
+            }
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested &&
+                exception is OrderFailure or JsonException or InvalidOperationException or ArgumentException or KeyNotFoundException)
+            {
+                error = "DestinatarioOperacionalIndisponivel";
+            }
+        }
+        error ??= await SendAsync(message, cancellationToken);
         var attempts = message.AttemptCount + 1;
         var now = clock.GetUtcNow().UtcDateTime;
         var status = error is null ? "PUBLISHED" : attempts >= MaxAttempts ? "FAILED" : "PENDING";

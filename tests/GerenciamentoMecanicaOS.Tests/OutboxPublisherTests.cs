@@ -14,7 +14,7 @@ using Testcontainers.PostgreSql;
 namespace GerenciamentoMecanicaOS.Tests;
 
 [NonParallelizable]
-public sealed class OutboxPublisherTests
+public sealed partial class OutboxPublisherTests
 {
     private readonly PostgreSqlContainer postgres = new PostgreSqlBuilder("postgres:16.15")
         .WithDatabase("outbox_tests").Build();
@@ -142,6 +142,7 @@ public sealed class OutboxPublisherTests
 
     [TestCase("GenerateQuote", "pagamento")]
     [TestCase("RepairCompleted", "catalogo-estoque")]
+    [TestCase("SendEmail", "email")]
     [Category("AwsEmulator")]
     public async Task MissingLocalDestinationRetriesTheSameMessageAndPublishesToSqs(string messageType, string consumer)
     {
@@ -164,7 +165,10 @@ public sealed class OutboxPublisherTests
             MaxErrorRetry = 0,
             HttpClientFactory = new LoopbackCertificateFactory(ca)
         });
-        await SeedAsync(messageType);
+        if (messageType == "SendEmail")
+            await PrepareEmailIntent();
+        else
+            await SeedAsync(messageType);
         var queueUrl = profile.GetProperty("routes").GetProperty(messageType).GetString()!;
         Assert.That(queueUrl, Is.EqualTo(profile.GetProperty("queues").GetProperty(consumer).GetProperty("queue_url").GetString()));
         var queue = new Uri(queueUrl);
@@ -175,14 +179,15 @@ public sealed class OutboxPublisherTests
         Assert.That(await Publisher(sqs, "mecanica-local-missing-" + Guid.NewGuid().ToString("N"), messageType)
             .PublishNextAsync(default), Is.True);
         var failure = await ReadAsync();
+        var expectedPayload = messageType == "SendEmail" ? failure.Payload : original.Payload;
         Assert.That((failure.Status, failure.Attempts, failure.PublishedAt, failure.Payload),
-            Is.EqualTo(("PENDING", 1, (DateTime?)null, original.Payload)));
+            Is.EqualTo(("PENDING", 1, (DateTime?)null, expectedPayload)));
         Assert.That(failure.Error, Is.Not.Null.And.Not.Empty);
 
         clock.Advance(TimeSpan.FromSeconds(1));
         Assert.That(await Publisher(sqs, queue.Segments[^1], messageType).PublishNextAsync(default), Is.True);
         var published = await ReadAsync();
-        Assert.That((published.Status, published.Attempts, published.Payload), Is.EqualTo(("PUBLISHED", 2, original.Payload)));
+        Assert.That((published.Status, published.Attempts, published.Payload), Is.EqualTo(("PUBLISHED", 2, expectedPayload)));
         Assert.That(published.PublishedAt, Is.Not.Null);
         var delivered = await sqs.ReceiveMessageAsync(new ReceiveMessageRequest
         {
@@ -192,13 +197,13 @@ public sealed class OutboxPublisherTests
         using var decoded = JsonDocument.Parse(body.Body);
         Assert.That(decoded.RootElement.GetProperty("message_id").GetGuid(), Is.EqualTo(messageId));
         Assert.That(decoded.RootElement.GetProperty("message_type").GetString(), Is.EqualTo(messageType));
-        Assert.That(body.Body, Is.EqualTo(original.Payload));
+        Assert.That(body.Body, Is.EqualTo(expectedPayload));
         await sqs.DeleteMessageAsync(queueUrl, body.ReceiptHandle);
     }
 
     private OutboxPublisher Publisher(IAmazonSQS client, string queue = "test-queue", string messageType = MessageType) =>
         new(dataSource, client, new OutboxDestinations(new Dictionary<string, string> { [messageType] = queue }),
-            clock, NullLogger<OutboxPublisher>.Instance);
+            clock, NullLogger<OutboxPublisher>.Instance, messageType == "SendEmail" ? new EmailAttendance() : null);
 
     private async Task<PublicationRow> ReadAsync()
     {

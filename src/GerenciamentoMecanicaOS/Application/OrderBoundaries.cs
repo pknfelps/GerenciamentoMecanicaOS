@@ -2,7 +2,7 @@ using GerenciamentoMecanicaOS.Domain;
 
 namespace GerenciamentoMecanicaOS.Application;
 
-public sealed record CustomerReference(Guid Id, string Document, string Status);
+public sealed record CustomerReference(Guid Id, string Document, string Status, string? Name = null, string? Email = null);
 public sealed record VehicleReference(Guid Id, string CustomerDocument);
 
 public interface IAttendance

@@ -122,7 +122,13 @@ Para incluir os testes do SQS na coleta, defina `SAGA_SQS_TEST_MANIFEST` conform
 
 ## Publicador da outbox
 
-Ative o publicador com `Outbox__Enabled=true`, configure `Outbox__Region` e informe os nomes das filas em `Outbox__QueueNames__GenerateQuote`, `Outbox__QueueNames__RepairCompleted`. Configure `Outbox__QueueNames__SendEmail` ao ativar o fluxo de e-mail operacional. O processo usa as credenciais AWS do workload.
+Ative o publicador com `Outbox__Enabled=true`, configure `Outbox__Region` e informe os nomes das filas em `Outbox__QueueNames__GenerateQuote`, `Outbox__QueueNames__RepairCompleted` e `Outbox__QueueNames__SendEmail`. As três rotas são obrigatórias. O processo usa as credenciais AWS do workload.
+
+Cada transição efetiva, incluindo a abertura, grava uma intenção `SendEmail` na mesma transação do estado, histórico e inbox. Uma reentrega já processada ou superada não cria outra intenção. O registro inicial contém somente UUID do cliente, status, versão e UUID da transição. O publicador consulta nome/e-mail em Atendimento com o cliente HTTP autenticado existente e prepara o contrato SQS v1. `WaitingForApproval` gera `budget_available`; os demais estados geram `status_changed`. O conteúdo orienta a consulta ao sistema, sem copiar preços ou dados financeiros.
+
+O envelope preparado fica salvo na própria outbox antes do envio e é reutilizado nas tentativas, preservando destinatário, corpo e `message_id`. Falha de consulta ou contato inválido não publica e segue a mesma política de tentativas/retomada; não desfaz uma transição já confirmada. O papel de aplicação precisa do `UPDATE(payload)` concedido por `sql/GrantApplicationAccess.sql`, aplicado pelo Job na inicialização do database vazio da próxima subida. O Job rejeita um schema já inicializado com outro hash; esta entrega segue a recriação limpa do ambiente. Não há tabela ou migração nova.
+
+Na próxima subida, aplique primeiro o bootstrap de Infraestrutura, depois provisione/publique a EmailFunction consumidora e então publique OS. O transporte SQS/SMTP opera com entrega ao menos uma vez: o envio pode se repetir se o SMTP aceitar e a confirmação se perder. A deduplicação da transição não promete envio SMTP exatamente uma vez.
 
 O publicador confirma cada registro após a resposta do SQS. As cinco tentativas usam o mesmo `message_id`, com intervalos de um, dois, quatro e oito segundos após falhas. Ao esgotar as tentativas, o registro guarda o motivo em `last_error` e fica em `FAILED`.
 
@@ -132,7 +138,7 @@ Com a conexão do papel de aplicação configurada, retome um registro `FAILED` 
 dotnet run --project src/GerenciamentoMecanicaOS --no-launch-profile -- --resume-outbox <message-id>
 ~~~
 
-Os testes de integração com AWS Emulator usam `SAGA_SQS_TEST_MANIFEST` com o caminho do `endpoints.json` gerado pelo perfil local da Saga em Infraestrutura.
+Os testes de integração com AWS Emulator usam `SAGA_SQS_TEST_MANIFEST` com o caminho do `endpoints.json` gerado por `python local/saga/sqs.py up --include-email` em Infraestrutura. Execute a suíte de OS separadamente da suíte da EmailFunction, pois ambas usam a fila operacional local.
 
 ## Consumidor SQS
 

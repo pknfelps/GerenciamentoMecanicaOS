@@ -19,7 +19,7 @@ internal static class OutboxRegistration
         var destinations = settings.GetSection("QueueNames").GetChildren()
             .Where(queue => !string.IsNullOrWhiteSpace(queue.Value))
             .ToDictionary(queue => queue.Key, queue => queue.Value!, StringComparer.OrdinalIgnoreCase);
-        string[] required = ["GenerateQuote", "RepairCompleted"];
+        string[] required = ["GenerateQuote", "RepairCompleted", "SendEmail"];
         foreach (var type in required)
         {
             if (!destinations.ContainsKey(type))

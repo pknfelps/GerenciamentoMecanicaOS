@@ -14,7 +14,7 @@ concurrency:
 jobs:
   ci:
     name: Service CI
-    uses: pknfelps/GerenciamentoMecanicaInfraestrutura/.github/workflows/reusable-service-ci.yml@5d4a819e6a1a1049221c52551ba303636da13637
+    uses: pknfelps/GerenciamentoMecanicaInfraestrutura/.github/workflows/reusable-service-ci.yml@79bee0d9fceedb0f6219220623ee10fcda611e25
     with:
       solution: GerenciamentoMecanicaOS.slnx
       assembly: GerenciamentoMecanicaOS
