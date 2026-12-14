@@ -1,0 +1,5 @@
+## Descarte do ambiente — REQ-09-13
+
+`Destroy OS` recebe `phase=workload` para retirar a aplicação e `phase=resources` para destruir a fila de entrada/DLQ, após remover todos os consumidores. `Destroy Compositor` remove o workload separado. Os dois preservam namespaces e usam as roles correspondentes; a fila de OS só pode sair quando os cinco workloads e todas as funções tiverem sido removidos.
+
+O descarte é manual, com `develop → hom` e `main → prd`. As etapas comuns e verificações ficam fixadas por SHA em Infraestrutura; publique essa revisão e aplique bootstrap/base atualizados antes da próxima rodada. A identidade de conferência é somente leitura e não amplia o acesso de edição do workload. Remanescentes em exclusão, respostas inválidas ou falhas de acesso interrompem o avanço e são registrados para retomada. As fases de dados conservam plano salvo, aprovação e nova conferência antes do apply; os recursos persistentes ficam fora do plano. [Ordem e contrato de descarte](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/develop/operations/environment-removal.md).
