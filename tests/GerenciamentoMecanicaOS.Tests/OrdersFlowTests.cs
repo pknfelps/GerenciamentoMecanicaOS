@@ -170,7 +170,7 @@ public partial class OrdersFlowTests
             FROM order_status_history WHERE order_id = @Id ORDER BY sequence
             """, new { Id = id })).ToArray();
         var messages = (await database.QueryAsync<string>(
-            "SELECT payload::text FROM order_outbox WHERE order_id = @Id ORDER BY message_type", new { Id = id })).ToArray();
+            "SELECT payload::text FROM order_outbox WHERE order_id = @Id AND message_type <> 'SendEmail' ORDER BY message_type", new { Id = id })).ToArray();
         var ownership = await database.QuerySingleAsync<OwnerRow>("""
             SELECT customer_id AS "CustomerId", vehicle_id AS "VehicleId", approved_quote_version AS "QuoteVersion",
                 lock_operation_id AS "LockOperationId"
@@ -405,6 +405,7 @@ public partial class OrdersFlowTests
         await using var database = new NpgsqlConnection(initializerConnectionString);
         await database.OpenAsync();
         await using var transaction = await database.BeginTransactionAsync();
+        await database.ExecuteAsync("DELETE FROM order_outbox WHERE order_id = @Id", new { Id = id }, transaction);
         Assert.That(await database.ExecuteAsync("DELETE FROM orders WHERE id = @Id", new { Id = id }, transaction),
             Is.EqualTo(1));
         Assert.That(await database.QuerySingleAsync<string>(
@@ -421,7 +422,7 @@ public partial class OrdersFlowTests
         Assert.That(added.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         await using var database = new NpgsqlConnection(initializerConnectionString);
         await database.ExecuteAsync(
-            $"ALTER TABLE order_outbox ADD CONSTRAINT reject_test_order CHECK (order_id <> '{id:D}'::uuid)");
+            $"ALTER TABLE order_outbox ADD CONSTRAINT reject_test_order CHECK (order_id <> '{id:D}'::uuid OR message_type <> 'GenerateQuote')");
         Guid pendingLock;
         try
         {
@@ -432,7 +433,7 @@ public partial class OrdersFlowTests
                 "SELECT new_status FROM order_status_history WHERE order_id = @Id ORDER BY sequence", new { Id = id });
             Assert.That(history, Is.EqualTo(new[] { "Received", "InDiagnosis" }));
             Assert.That(await database.ExecuteScalarAsync<long>(
-                "SELECT COUNT(*) FROM order_outbox WHERE order_id = @Id", new { Id = id }), Is.Zero);
+                "SELECT COUNT(*) FROM order_outbox WHERE order_id = @Id AND message_type = 'GenerateQuote'", new { Id = id }), Is.Zero);
         }
         finally
         {
@@ -440,7 +441,7 @@ public partial class OrdersFlowTests
         }
         Assert.That(await LockDiagnosisAsync(id), Is.EqualTo(pendingLock));
         Assert.That(await database.ExecuteScalarAsync<long>(
-            "SELECT COUNT(*) FROM order_outbox WHERE order_id = @Id", new { Id = id }), Is.EqualTo(1));
+            "SELECT COUNT(*) FROM order_outbox WHERE order_id = @Id AND message_type = 'GenerateQuote'", new { Id = id }), Is.EqualTo(1));
     }
 
     [Test]

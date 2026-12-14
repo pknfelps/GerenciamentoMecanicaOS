@@ -169,7 +169,7 @@ public partial class OrdersFlowTests
         Assert.That(await database.QuerySingleAsync<string>("SELECT status FROM orders WHERE id = @Id", new { Id = orderId }),
             Is.EqualTo("InDiagnosis"));
         Assert.That(await database.QuerySingleAsync<long>(
-            "SELECT count(*) FROM order_outbox WHERE order_id = @Id", new { Id = orderId }), Is.Zero);
+            "SELECT count(*) FROM order_outbox WHERE order_id = @Id AND message_type = 'GenerateQuote'", new { Id = orderId }), Is.Zero);
     }
 
     private static async Task VerifyDiagnosisCommitted(NpgsqlConnection database, Guid orderId, Guid lockOperationId)

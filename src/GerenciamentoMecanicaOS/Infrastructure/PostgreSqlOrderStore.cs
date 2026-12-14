@@ -153,6 +153,7 @@ public sealed partial class PostgreSqlOrderStore(NpgsqlDataSource dataSource, Ti
         var orderId = order.State.Id;
         var message = order.Message;
         var messageId = message is null ? receivedMessageId : Guid.NewGuid();
+        var transitionId = Guid.NewGuid();
         var at = await connection.QuerySingleAsync<DateTime>(new CommandDefinition("""
             INSERT INTO order_status_history(id, order_id, sequence, previous_status, new_status, occurred_at, reason, charge_id,
                 quote_version, operation_id, message_id)
@@ -162,7 +163,7 @@ public sealed partial class PostgreSqlOrderStore(NpgsqlDataSource dataSource, Ti
             RETURNING occurred_at
             """, new
         {
-            Id = Guid.NewGuid(),
+            Id = transitionId,
             OrderId = orderId,
             PreviousStatus = transition.PreviousStatus?.ToString(),
             NewStatus = transition.NewStatus.ToString(),
@@ -172,6 +173,20 @@ public sealed partial class PostgreSqlOrderStore(NpgsqlDataSource dataSource, Ti
             QuoteVersion = QuoteVersion(order),
             OperationId = operationId,
             MessageId = messageId
+        }, transaction, cancellationToken: cancellationToken));
+
+        // The intent contains owner IDs, never a replicated customer contact or financial projection.
+        await connection.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO order_outbox(message_id, order_id, message_type, created_at, payload)
+            VALUES (@MessageId, @OrderId, 'SendEmail', @CreatedAt, CAST(@Payload AS jsonb))
+            """, new
+        {
+            MessageId = Guid.NewGuid(), OrderId = orderId, CreatedAt = at,
+            Payload = JsonSerializer.Serialize(new
+            {
+                customer_id = order.State.CustomerId, status = transition.NewStatus.ToString(),
+                transition_id = transitionId, quote_version = QuoteVersion(order)
+            }, JsonOptions)
         }, transaction, cancellationToken: cancellationToken));
 
         if (message is null)
