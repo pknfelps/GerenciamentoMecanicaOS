@@ -1,160 +1,318 @@
-# OS
+# OS e Compositor
 
-O serviço é proprietário da abertura, do diagnóstico, do reparo, da entrega e do histórico das ordens. O compositor tem seu próprio executável na mesma solução.
+## Responsabilidade
 
-## Topologia e propriedade
+OS mantém a abertura, o diagnóstico, a execução, a entrega e o histórico das ordens em .NET 10/PostgreSQL. O database `mecanica_os` guarda UUIDs de cliente/veículo, IDs e quantidades dos itens, referências de reserva/orçamento/cobrança, operações pendentes, inbox e outbox. Atendimento fornece o cadastro, Catálogo e Estoque mantém preços/saldo/reservas, e Pagamento administra orçamento/cobrança/recebimento. OS não lê diretamente os bancos desses serviços.
 
-[Visão geral da arquitetura](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/db2161810222b800d02b17382695a87affbfb2b2/docs/arquitetura/README.md) · [Topologia e propriedade](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/db2161810222b800d02b17382695a87affbfb2b2/docs/arquitetura/topologia.md) · [Integrações HTTP/SQS](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/db2161810222b800d02b17382695a87affbfb2b2/docs/arquitetura/integracoes.md) · [Guia de SQS local e resultados](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/db2161810222b800d02b17382695a87affbfb2b2/local/saga/README.md).
+O mesmo repositório contém o **Compositor**, executável de leitura com imagem, Deployment, namespace, identidade e pipelines próprios. Ele reúne consultas de OS, Atendimento, Catálogo e Estoque e Pagamento para o mecânico, sem banco ou fila próprios. Os dois workloads não fazem rollout conjunto implícito.
 
-OS mantém seu workload, schema/carga em `mecanica_os`, outbox, entrada SQS e DLQ. O Compositor tem `Dockerfile.compositor`, imagem, Deployment, Services, ServiceAccount e workflows próprios no mesmo repositório, com namespace e identidade de deploy independentes. Ele consulta as quatro APIs por HTTPS e não possui banco ou fila.
+## Arquitetura e integrações
 
-## Participação na Saga
+[Visão geral](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/89ac6be7aa8e2ab5b0879ac2eb2869c9be5e7532/docs/arquitetura/README.md) · [Topologia e proprietários](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/89ac6be7aa8e2ab5b0879ac2eb2869c9be5e7532/docs/arquitetura/topologia.md) · [HTTP, Invoke e SQS](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/89ac6be7aa8e2ab5b0879ac2eb2869c9be5e7532/docs/arquitetura/integracoes.md)
 
-OS é responsável pelo status e pelo histórico. Persiste cada transição com as referências da operação e a mensagem de saída ou a confirmação recebida. A conclusão do diagnóstico publica `GenerateQuote`, e a conclusão do reparo publica `RepairCompleted`.
+### Dados, chamadas e histórico
 
-[Coreografia e diagramas](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/db2161810222b800d02b17382695a87affbfb2b2/docs/arquitetura/saga.md) · [Contratos SQS](contracts/sqs/README.md) · [Perfil local da Saga](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/db2161810222b800d02b17382695a87affbfb2b2/local/saga/README.md)
+O [SQL de OS](sql/Init.sql) instala `orders`, itens, `order_status_history`, `order_timeline`, `order_reservation_operations`, `order_outbox` e `order_processed_messages`. O schema inicial não contém uma OS de demonstração. BancoDados provisiona RDS/database/papéis, e OS instala seu SQL e os [grants de aplicação](sql/GrantApplicationAccess.sql). O histórico registra sequência, UTC, estado anterior/novo e referências de versão, operação, mensagem e cobrança quando participam da transição. A view deriva abertura/conclusão técnica/duração; a duração fica vazia enquanto o reparo não termina, inclusive na recusa do orçamento.
 
-## Build e execução local
-
-Com o SDK do .NET 10, compile a solução e aplique o schema em um database PostgreSQL vazio de OS.
-
-~~~bash
-dotnet build GerenciamentoMecanicaOS.slnx -c Release
-psql -X --set=ON_ERROR_STOP=on --single-transaction --dbname=mecanica_os \
-  --username=mecanica_os_init --file=sql/Init.sql --file=sql/GrantApplicationAccess.sql
-~~~
-
-Use um database vazio com os dois papéis provisionados. Para desenvolvimento com um único usuário local, aplique `sql/Init.sql` como o proprietário do database.
-
-O workflow de deploy usa os SQLs deste repositório, na mesma revisão da aplicação, para rodar o Job PostgreSQL antes do rollout. O Job aplica `sql/Init.sql` e `sql/GrantApplicationAccess.sql` com o papel de inicialização e executa `sql/VerifyReadiness.sql` com o papel de aplicação. Ao alterar a consulta de readiness da aplicação, atualize a verificação SQL junto.
-
-Configure `ConnectionStrings__DefaultConnection` com o papel `mecanica_os_app` no database de OS e `Jwt__Issuer`, `Jwt__Audience` e `Jwt__Key` para a validação atual da identidade do usuário. Use a chave fornecida pelo ambiente.
-
-~~~bash
-dotnet run --project src/GerenciamentoMecanicaOS --no-launch-profile -- --urls http://127.0.0.1:8080
-dotnet run --project src/GerenciamentoMecanicaOS.Compositor --no-launch-profile -- --urls http://127.0.0.1:8081
-~~~
-
-`GET /health/live` verifica o processo de cada aplicação. Em OS, `GET /health/startup` confirma que a configuração inicial foi carregada e `GET /health/ready` verifica o acesso ao schema de OS, à inbox e à outbox no PostgreSQL.
-
-## Imagem e Kubernetes
-
-~~~bash
-docker build -t mecanica/os:local .
-kubectl kustomize deploy/kubernetes/overlays/hom
-kubectl kustomize deploy/kubernetes/overlays/prd
-~~~
-
-Os overlays usam o namespace e o ServiceAccount `os`. O deploy substitui `pending` pelo digest publicado em `mecanica/os`. O Deployment executa a API HTTP, o consumidor SQS e o publicador da outbox no mesmo processo. O ConfigMap define a fila de entrada e os destinos de publicação por ambiente.
-
-OS lê `/mecanica/<ambiente>/database/os` e `/mecanica/<ambiente>/base/jwt` via Pod Identity. A imagem valida o certificado e o hostname do PostgreSQL com a CA regional do RDS. O comando `--resume-outbox` usa a mesma configuração de banco do Deployment. A disponibilidade das filas é verificada na subida do ambiente. A readiness usa o PostgreSQL, onde a outbox mantém os registros quando o envio ao SQS precisa ser retomado.
-
-## Compositor de leitura
-
-O projeto `GerenciamentoMecanicaOS.Compositor` tem configuração e publicação próprias. Os clientes de leitura usam as bases HTTP de OS, Atendimento, Catálogo e Estoque e Pagamento. Configure `ReadServices__Orders`, `ReadServices__Attendance`, `ReadServices__CatalogStock` e `ReadServices__Payment` com as URLs base HTTPS dos serviços ou endereços HTTP em loopback para testes locais.
-
-~~~bash
-dotnet publish src/GerenciamentoMecanicaOS.Compositor -c Release
-dotnet test tests/GerenciamentoMecanicaOS.Compositor.Tests -c Release
-~~~
-
-O build e os overlays do Compositor são independentes dos de OS.
-
-~~~bash
-docker build -f Dockerfile.compositor -t mecanica/compositor:local .
-kubectl kustomize deploy/kubernetes/compositor/overlays/hom
-kubectl kustomize deploy/kubernetes/compositor/overlays/prd
-~~~
-
-O deploy recebe o digest de `mecanica/compositor` e usa o Deployment, o contêiner e a ServiceAccount `compositor` no namespace `compositor`. O Pod projeta um token de leitura para cada API. A aplicação lê o Secret JWT do ambiente via Pod Identity na inicialização.
-
-`/health/startup` e `/health/live` verificam o processo. `/health/ready` exige a configuração de identidade e a prontidão da API de OS. As fontes complementares seguem a política de resposta parcial.
-
-O compositor expõe `GET /Orders/{id}/details`, `GET /Orders/operational` e `GET /Orders?vehicleLicensePlate=ABC1D23` ao perfil `Mechanic`. A fila e a busca aceitam `page` e `pageSize`, com página inicial 1 e tamanho padrão 20. O detalhe consulta OS primeiro e complementa em paralelo. Respostas parciais apontam os blocos indisponíveis em `issues`.
-
-Até a integração com o Gateway, configure os mesmos valores de `Jwt__Issuer`, `Jwt__Audience` e `Jwt__Key` do ambiente para validar o usuário na entrada. Configure `ReadServices__ServiceAccountTokens__Orders`, `ReadServices__ServiceAccountTokens__Attendance`, `ReadServices__ServiceAccountTokens__CatalogStock` e `ReadServices__ServiceAccountTokens__Payment` com os caminhos absolutos dos arquivos projetados para cada destinatário. O compositor lê esses tokens a cada chamada.
-
-O compositor espera `GET /internal/orders/operational?page=1&pageSize=20` com a fila já ordenada antes da paginação e `GET /internal/orders?vehicleId=...&page=1&pageSize=20` para a busca por veículo, que inclui ordens encerradas. Ambas devolvem `items`, `page`, `page_size` e `total_count`. A fila usa `POST /internal/vehicles/lookup` para obter as placas da página em uma chamada.
-
-Os testes da composição usam respostas HTTP simuladas e dispensam PostgreSQL e Docker.
-
-O [OpenAPI das consultas internas](contracts/http/v1/orders.openapi.yaml) descreve o detalhe, as páginas da fila e da busca por veículo para o Compositor e a consulta de titularidade para Pagamento. A fila mantém as prioridades do legado. WaitingForQuote e WaitingForPayment compartilham a última prioridade. Dentro de cada prioridade, a OS mais antiga aparece primeiro. A busca por veículo exibe as ordens mais recentes primeiro. A duração representa segundos inteiros entre a abertura e a conclusão do reparo.
-
-## Ciclo e rotas de OS
-
-| Operação | Rota e resposta de sucesso |
+| Chamador → destino | Uso e configuração |
 | --- | --- |
-| Abrir com UUIDs válidos de cliente ativo e veículo vinculado | `POST /Orders`, `201` |
-| Consultar o andamento como Mechanic ou Customer titular e ativo | `GET /Orders/{id}/status`, `200` |
-| Iniciar diagnóstico | `PATCH /Orders/{id}/diagnosis/start`, `204` |
-| Adicionar ou remover itens | `POST` ou `PATCH` em `/Orders/{id}/services` e `/Orders/{id}/materials`, `200` para inclusão e `204` para remoção |
-| Concluir diagnóstico com levantamento e bloqueio confirmados | `PATCH /Orders/{id}/diagnosis/complete`, `202 WaitingForQuote` |
-| Iniciar ou concluir execução | `PATCH /Orders/{id}/execution/start` e `/Orders/{id}/execution/complete`, `204` |
-| Entregar após confirmação do pagamento | `PATCH /Orders/{id}/delivery`, `204` |
+| OS → Atendimento | `GET /Customers?id=...` e `GET /Vehicles?id=...` separados, validando cadastro ativo e vínculo antes de abrir a OS. `Attendance__BaseUrl` HTTPS e `Attendance__ServiceAccountTokenFile` absoluto. |
+| OS → Catálogo e Estoque | Consultar, ajustar (`PUT /internal/reservations/{order_id}`) e bloquear a reserva. `CatalogStock__BaseUrl` HTTPS e `CatalogStock__ServiceAccountTokenFile` absoluto. |
+| Compositor → quatro APIs | Leituras com as quatro bases `ReadServices__Orders`, `Attendance`, `CatalogStock`, `Payment` e tokens por destinatário. Em AWS usa HTTPS/ServiceAccount; HTTP loopback é aceito para ensaios com fontes simuladas. |
+| Pagamento/Compositor → OS | Leituras internas de titularidade/estado financeiro ou composição, conforme [contrato interno](contracts/http/v1/orders.openapi.yaml) e política de cada operação. |
 
-A abertura aceita itens iniciais para o levantamento. A confirmação da reserva ocorre durante o diagnóstico. Uma falha de confirmação preserva a operação pendente e as quantidades anteriores. A retentativa do mecânico reusa o mesmo identificador de operação.
+Tokens projetados são lidos a cada chamada para acompanhar rotação. As audiências são específicas do receptor, como `mecanica:atendimento` e `mecanica:catalogo-estoque`, com TokenReview e autorização por ServiceAccount. Os clientes de reserva usam timeout de dois segundos. Falhas de cadastro/respostas incompatíveis retornam 503; timeout ou resultado inconclusivo de ajuste retorna 504 e preserva a operação pendente e as quantidades anteriores. A repetição da mesma edição recupera a operação pelo identificador original.
 
-A emissão confirmada muda a ordem para `WaitingForApproval`. A aprovação autoriza o reparo. Uma confirmação de reabertura da reserva retorna a ordem ao diagnóstico. Uma confirmação de liberação por recusa definitiva encerra a ordem em `Finished` com motivo `BudgetRejected`. A conclusão do reparo registra `WaitingForPayment` e `RepairCompleted`. Pagamento confirmado para a versão aprovada habilita a entrega em `WaitingForDelivery`.
+### Coreografia, confirmação e notificações
 
-O banco guarda UUIDs de cliente e veículo, IDs e quantidades dos itens e as referências técnicas necessárias. O histórico registra transições com sequência, UTC e a referência da cobrança na confirmação financeira. O histórico vincula a versão, a operação e a mensagem quando elas participam da transição. A mensagem corresponde à confirmação recebida ou ao evento criado na própria transação, como `GenerateQuote`. A view `order_timeline` deriva a abertura, a conclusão do reparo e a duração a partir do histórico. A duração fica vazia enquanto o reparo não foi concluído, inclusive em ordens encerradas por recusa do orçamento. A atualização do estado, do histórico e das mensagens `GenerateQuote` e `RepairCompleted` ocorre em uma transação local.
+A coreografia mantém a decisão de cada efeito junto aos dados do proprietário. OS grava estado, histórico e evento de saída na mesma transação; a confirmação recebida também participa da transação local. Consumidores deduplicam por `message_id` e conferem estado, versão e operação antes de avançar. [Fluxos completos de sucesso, revisão, recusa e compensação](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/89ac6be7aa8e2ab5b0879ac2eb2869c9be5e7532/docs/arquitetura/saga.md).
 
-## Integrações e testes
+| Etapa | Condição de avanço |
+| --- | --- |
+| Abertura e diagnóstico | Recebimento → `Received`; início → `InDiagnosis`. Ajustes e bloqueio precisam de confirmação da reserva. |
+| Diagnóstico concluído | Grava `WaitingForQuote` e `GenerateQuote`; `QuoteIssued` correspondente habilita `WaitingForApproval`. |
+| Decisão | `QuoteApproved` habilita `WaitingForExecution`. `ReservationReopened` retorna ao diagnóstico; `ReservationReleased` encerra em `Finished`, motivo `BudgetRejected`. |
+| Compensação da emissão | `ReservationCompensated` da versão/bloqueio vigentes retorna de `WaitingForQuote` a `InDiagnosis`. `REOPENED` permite revisar; `ABSENT`, recriar a reserva. A próxima conclusão usa novo bloqueio/versão. |
+| Reparo concluído | Grava `WaitingForPayment` e `RepairCompleted`. Catálogo confirma o consumo antes de Pagamento iniciar a cobrança. |
+| Quitação e entrega | `PaymentConfirmed` para a versão aprovada habilita `WaitingForDelivery`; a ação do mecânico registra `Delivered`. |
 
-OS consulta `GET /Customers?id=...` e `GET /Vehicles?id=...` separadamente antes de gravar a ordem. Configure `Attendance__BaseUrl` com o endereço HTTPS de Atendimento e `Attendance__ServiceAccountTokenFile` com o arquivo do token projetado para a audiência de Atendimento. OS lê o arquivo a cada chamada para acompanhar a rotação. Uma lista vazia representa cadastro ausente. Falhas na consulta ou respostas incompatíveis com o cadastro solicitado retornam `503`.
+OS publica `GenerateQuote` para Pagamento, `RepairCompleted` para Catálogo e Estoque e `SendEmail` para EmailFunction. Recebe `QuoteIssued`, `QuoteApproved`, `PaymentConfirmed`, `ReservationReleased`, `ReservationReopened` e `ReservationCompensated`. [Schemas e exemplos por mensagem/versão](contracts/sqs/README.md).
 
-Configure `CatalogStock__BaseUrl` com a URL base HTTPS de Catálogo e Estoque e `CatalogStock__ServiceAccountTokenFile` com o caminho absoluto do token projetado para a audiência `mecanica:catalogo-estoque`. Use a ServiceAccount de OS. As chamadas leem o token a cada envio e têm timeout de dois segundos.
+Cada transição efetiva, inclusive a abertura, grava uma intenção `SendEmail`. Uma reentrega já aplicada ou superada não cria outra intenção. O publicador consulta nome/e-mail em Atendimento, prepara e persiste o envelope antes de enviá-lo, preservando destinatário, corpo e `message_id` nas tentativas. `WaitingForApproval` gera `budget_available`; os demais estados, `status_changed`, sem copiar valores financeiros. Falha de contato/consulta não desfaz a transição confirmada. SQS/SMTP operam com possibilidade de repetição; a deduplicação da transição não garante envio SMTP exatamente uma vez.
 
-O ajuste envia a composição final pela rota `PUT /internal/reservations/{order_id}`. A OS grava a pendência antes da chamada e confirma as quantidades após validar a resposta. Uma recusa de negócio confirmada encerra a pendência e é devolvida com o código e o motivo. Timeout ou resposta inconclusiva retorna `504` e preserva as quantidades anteriores. O mecânico retoma a operação repetindo a mesma requisição de edição.
+Outbox tenta até cinco vezes, com intervalos de 1, 2, 4 e 8 segundos; ao esgotar, mantém `FAILED` e `last_error`. O consumidor confirma após aplicar a transação ou reconhecer repetição/etapa superada; mensagens ainda pendentes seguem a política de visibilidade/DLQ. [Retomada, redrive e compensação](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/89ac6be7aa8e2ab5b0879ac2eb2869c9be5e7532/operations/saga-recovery.md).
 
-~~~bash
-dotnet test GerenciamentoMecanicaOS.slnx -c Release
-~~~
+### Compositor de leitura
 
-Os testes HTTP usam PostgreSQL 16.15 descartável via Testcontainers e simulam os serviços externos. Para usar PostgreSQL local, aponte `OS_TEST_DB_CONNECTION` para a conexão de inicialização de um database descartável e vazio. Defina também `OS_TEST_APP_DB_CONNECTION` para exercitar o papel de aplicação provisionado nesse database.
+| Endpoint do Compositor, perfil Mechanic | Comportamento |
+| --- | --- |
+| `GET /Orders/{id}/details` | Consulta OS primeiro e complementa em paralelo. Resposta parcial identifica os blocos em `issues`. |
+| `GET /Orders/operational?page=1&pageSize=20` | Fila operacional ordenada por OS antes da paginação; resolve placas em lote por Atendimento. |
+| `GET /Orders?vehicleLicensePlate=ABC1D23&page=1&pageSize=20` | Resolve veículo e consulta suas ordens, incluindo encerradas, das mais recentes para as mais antigas. |
 
-### Cobertura de linhas
+Página mínima 1, tamanho padrão 20, permitido de 1 a 100. A fila preserva prioridades operacionais; `WaitingForQuote` e `WaitingForPayment` dividem a última prioridade, com a OS mais antiga primeiro em cada prioridade. Campos de duração representam segundos inteiros entre abertura e conclusão técnica. O Compositor não faz escritas ou transições da Saga.
 
-Com o `dotnet-coverage` disponível e as dependências locais dos testes acima em execução, rode na raiz:
+## Como executar localmente
 
-```sh
-dotnet build GerenciamentoMecanicaOS.slnx -c Release
-dotnet-coverage collect "dotnet test GerenciamentoMecanicaOS.slnx -c Release --no-build --no-restore" --settings coverage.config.xml --output artifacts/coverage/OS.cobertura.xml --output-format cobertura
+Pré-requisitos: SDK .NET 10, PostgreSQL/`psql`; PostgreSQL 16.15 é a referência RDS/Testcontainers. Docker Linux e o perfil central são necessários para os ensaios SQS/outbox com contêineres. Os exemplos abaixo são PowerShell na raiz de OS.
+
+### Preparar o database e uma fixture de consulta
+
+Em instância local descartável, com esses nomes ainda disponíveis, conecte como administrador:
+
+```powershell
+$env:PGHOST = '127.0.0.1'
+$env:PGPORT = '5432' # Ajuste à instância local.
+psql -X --username postgres --dbname postgres --set=ON_ERROR_STOP=1
 ```
 
-O relatório Cobertura conta as linhas executáveis e cobertas do assembly `GerenciamentoMecanicaOS`.
-O filtro exclui assemblies de teste e dependências externas. O código marcado como gerado também fica fora da medição. A solução executa os testes do Compositor em conjunto. A CI mantém o gate de cobertura global de OS e coleta a cobertura do Compositor com `coverage.sonar.config.xml` para a análise de código novo no SonarQube Cloud.
+No console `psql`:
 
-Para incluir os testes do SQS na coleta, defina `SAGA_SQS_TEST_MANIFEST` conforme a seção [Publicador da outbox](#publicador-da-outbox).
+```sql
+CREATE ROLE mecanica_os_init LOGIN PASSWORD 'os-init-local';
+CREATE ROLE mecanica_os_app LOGIN PASSWORD 'os-app-local';
+CREATE DATABASE mecanica_os OWNER mecanica_os_init;
+\q
+```
 
-## Publicador da outbox
+Instale schema/grants no database vazio e confirme os acessos:
 
-Ative o publicador com `Outbox__Enabled=true`, configure `Outbox__Region` e informe os nomes das filas em `Outbox__QueueNames__GenerateQuote`, `Outbox__QueueNames__RepairCompleted` e `Outbox__QueueNames__SendEmail`. As três rotas são obrigatórias. O processo usa as credenciais AWS do workload.
+```powershell
+$env:PGUSER = 'mecanica_os_init'
+$env:PGPASSWORD = 'os-init-local'
+psql -X --set=ON_ERROR_STOP=1 --single-transaction --dbname=mecanica_os --file=sql/Init.sql --file=sql/GrantApplicationAccess.sql
+if ($LASTEXITCODE -ne 0) { throw 'Falha ao inicializar OS no database vazio.' }
+$env:PGUSER = 'mecanica_os_app'
+$env:PGPASSWORD = 'os-app-local'
+psql -X --set=ON_ERROR_STOP=1 --dbname=mecanica_os --file=sql/VerifyReadiness.sql
+if ($LASTEXITCODE -ne 0) { throw 'Papel app sem acesso ao schema de OS.' }
+Remove-Item Env:PGPASSWORD
+```
 
-Cada transição efetiva, incluindo a abertura, grava uma intenção `SendEmail` na mesma transação do estado, histórico e inbox. Uma reentrega já processada ou superada não cria outra intenção. O registro inicial contém somente UUID do cliente, status, versão e UUID da transição. O publicador consulta nome/e-mail em Atendimento com o cliente HTTP autenticado existente e prepara o contrato SQS v1. `WaitingForApproval` gera `budget_available`; os demais estados geram `status_changed`. O conteúdo orienta a consulta ao sistema, sem copiar preços ou dados financeiros.
+Para reproduzir **somente a consulta de status**, adicione a fixture abaixo como o papel init no database local preparado. Ela não executa abertura pela API, confirmação de cadastro/reserva ou publicação de outbox; é um registro de leitura para o ensaio documental. O SQL de produção continua sem seed de OS.
 
-O envelope preparado fica salvo na própria outbox antes do envio e é reutilizado nas tentativas, preservando destinatário, corpo e `message_id`. Falha de consulta ou contato inválido não publica e segue a mesma política de tentativas/retomada; não desfaz uma transição já confirmada. O papel de aplicação precisa do `UPDATE(payload)` concedido por `sql/GrantApplicationAccess.sql`, aplicado pelo Job na inicialização do database vazio da próxima subida. O Job rejeita um schema já inicializado com outro hash; esta entrega segue a recriação limpa do ambiente. Não há tabela ou migração nova.
+```powershell
+psql -X --username mecanica_os_init --dbname mecanica_os --set=ON_ERROR_STOP=1
+```
 
-Na próxima subida, aplique primeiro o bootstrap de Infraestrutura, depois provisione/publique a EmailFunction consumidora e então publique OS. O transporte SQS/SMTP opera com entrega ao menos uma vez: o envio pode se repetir se o SMTP aceitar e a confirmação se perder. A deduplicação da transição não promete envio SMTP exatamente uma vez.
+```sql
+BEGIN;
+INSERT INTO orders(id,customer_id,vehicle_id,status,reservation_confirmed,quote_version)
+VALUES ('41414141-4141-4141-8141-414141414141','445b6ba5-523b-426f-9aaa-164754c203ca','60ec3776-ac80-47b4-a3a3-dd21e3e15361','Received',false,0);
+INSERT INTO order_status_history(id,order_id,sequence,new_status,occurred_at,reason)
+VALUES ('51515151-5151-4151-8151-515151515151','41414141-4141-4141-8141-414141414141',1,'Received',CURRENT_TIMESTAMP,'OrderCreated');
+COMMIT;
+\q
+```
 
-O publicador confirma cada registro após a resposta do SQS. As cinco tentativas usam o mesmo `message_id`, com intervalos de um, dois, quatro e oito segundos após falhas. Ao esgotar as tentativas, o registro guarda o motivo em `last_error` e fica em `FAILED`.
+### Iniciar OS, gerar JWT local e consultar status
 
-Com a conexão do papel de aplicação configurada, retome um registro `FAILED` por UUID. O comando reagenda o mesmo registro para o publicador.
+```powershell
+$env:ConnectionStrings__DefaultConnection = "Host=127.0.0.1;Port=$env:PGPORT;Database=mecanica_os;Username=mecanica_os_app;Password=os-app-local;SSL Mode=Disable"
+$env:Jwt__Issuer = 'os-local'
+$env:Jwt__Audience = 'os-local'
+$env:Jwt__Key = 'os-local-only-signing-key-at-least-32-characters'
+$env:Inbox__Enabled = 'false'
+$env:Outbox__Enabled = 'false'
+Remove-Item Env:Runtime__DatabaseSecretId,Env:Runtime__JwtSecretId,Env:Attendance__BaseUrl,Env:Attendance__ServiceAccountTokenFile,Env:CatalogStock__BaseUrl,Env:CatalogStock__ServiceAccountTokenFile -ErrorAction SilentlyContinue
+dotnet restore GerenciamentoMecanicaOS.slnx
+dotnet run --project src/GerenciamentoMecanicaOS --no-launch-profile -- --urls http://127.0.0.1:8080
+```
 
-~~~bash
-dotnet run --project src/GerenciamentoMecanicaOS --no-launch-profile -- --resume-outbox <message-id>
-~~~
+As integrações de cadastro/reserva estão ausentes nesse exemplo; o host atende à leitura do status pelo mecânico e às probes, mas abrir/editar uma OS exige dependências válidas. Customer titular ainda precisa ser confirmado em Atendimento. `SSL Mode=Disable` se limita ao PostgreSQL local; RDS usa CA e hostname verificados.
 
-Os testes de integração com AWS Emulator usam `SAGA_SQS_TEST_MANIFEST` com o caminho do `endpoints.json` gerado por `python local/saga/sqs.py up --include-email` em Infraestrutura. Execute a suíte de OS separadamente da suíte da EmailFunction, pois ambas usam a fila operacional local.
+Em outro terminal, confira as probes e gere um JWT exclusivo do ensaio local com os mesmos parâmetros do host:
 
-## Consumidor SQS
+```powershell
+Invoke-RestMethod http://127.0.0.1:8080/health/startup
+Invoke-RestMethod http://127.0.0.1:8080/health/live
+Invoke-RestMethod http://127.0.0.1:8080/health/ready
+function ConvertTo-LocalBase64Url([byte[]]$Value) {
+    [Convert]::ToBase64String($Value).TrimEnd('=').Replace('+','-').Replace('/','_')
+}
+$localKey = 'os-local-only-signing-key-at-least-32-characters'
+$localHeader = ConvertTo-LocalBase64Url ([Text.Encoding]::UTF8.GetBytes('{"alg":"HS256","typ":"JWT"}'))
+$localClaims = @{ sub=[guid]::NewGuid().ToString(); role='Mechanic'; iss='os-local'; aud='os-local'; exp=[DateTimeOffset]::UtcNow.AddMinutes(10).ToUnixTimeSeconds() } | ConvertTo-Json -Compress
+$localPayload = ConvertTo-LocalBase64Url ([Text.Encoding]::UTF8.GetBytes($localClaims))
+$localUnsigned = "$localHeader.$localPayload"
+$localSigner = [Security.Cryptography.HMACSHA256]::new([Text.Encoding]::UTF8.GetBytes($localKey))
+try { $localSignature = ConvertTo-LocalBase64Url ($localSigner.ComputeHash([Text.Encoding]::UTF8.GetBytes($localUnsigned))) }
+finally { $localSigner.Dispose() }
+$localHeaders = @{ Authorization="Bearer $localUnsigned.$localSignature" }
+Invoke-RestMethod 'http://127.0.0.1:8080/Orders/41414141-4141-4141-8141-414141414141/status' -Headers $localHeaders
+```
 
-Ative o consumidor com `Inbox__Enabled=true`, `Inbox__Region` e `Inbox__QueueName`, usando o nome da fila de entrada deste serviço. Quando os dois processos estiverem ativos, configure a mesma região para `Inbox` e `Outbox`.
+Esperado: probes com HTTP 200/`Healthy` e status com HTTP 200, `id` da fixture e `status: Received`. Sem Bearer, status retorna 401. As probes startup/live verificam processo; ready verifica PostgreSQL/schema/inbox/outbox, sem afirmar disponibilidade de SQS. Encerre o host com `Ctrl+C`.
 
-Quando a emissão do orçamento é compensada, a OS volta de `WaitingForQuote` a `InDiagnosis` após receber `ReservationCompensated` para a versão e o bloqueio atuais. O histórico registra `ReservationCompensated`. Com `REOPENED`, o mecânico pode revisar a reserva existente. Com `ABSENT`, pode recriá-la com os itens do levantamento. A próxima conclusão do diagnóstico solicita uma nova versão do orçamento com um novo bloqueio.
+### Iniciar o Compositor e conferir seus limites
 
-O consumidor usa long polling e confirma a mensagem após aplicar a transação ou identificar que o evento já foi processado ou superado. Mensagens que aguardam uma etapa e mensagens inválidas seguem a visibilidade e o redrive configurados na fila. Use `SAGA_SQS_TEST_MANIFEST` para testar com o perfil local da Saga.
+Em terminal separado, mantendo a API OS acima disponível:
 
+```powershell
+$env:Jwt__Issuer = 'os-local'
+$env:Jwt__Audience = 'os-local'
+$env:Jwt__Key = 'os-local-only-signing-key-at-least-32-characters'
+Remove-Item Env:Runtime__JwtSecretId -ErrorAction SilentlyContinue
+$env:ReadServices__Orders = 'http://127.0.0.1:8080'
+$env:ReadServices__Attendance = 'http://127.0.0.1:8082'
+$env:ReadServices__CatalogStock = 'http://127.0.0.1:8083'
+$env:ReadServices__Payment = 'http://127.0.0.1:8084'
+dotnet run --project src/GerenciamentoMecanicaOS.Compositor --no-launch-profile -- --urls http://127.0.0.1:8081
+```
 
-## Descarte
+As portas 8082–8084 indicam onde disponibilizar fontes locais/simuladas; o comando não as inicia. `/health/startup` e `/health/live` do Compositor retornam 200. `/health/ready` exige identidade configurada e HTTP 200 da readiness de OS; não prova acesso aos detalhes internos ou às fontes complementares.
 
-O fluxo manual de remoção de workloads e recursos próprios está descrito em [Descarte do ambiente](deploy/DESTROY.md).
+As APIs reais autorizam leituras internas por ServiceAccount/TokenReview. Um JWT Mechanic do usuário não substitui o token de serviço do chamador. Em Kubernetes, configure arquivos absolutos em `ReadServices__ServiceAccountTokens__Orders`, `Attendance`, `CatalogStock` e `Payment`, audiências corretas e CA interna. Em loopback, fontes simuladas podem aceitar chamadas sem esse token; a suíte do Compositor já fornece essas respostas simuladas.
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8081/health/ready
+dotnet test tests/GerenciamentoMecanicaOS.Compositor.Tests -c Release --logger 'trx;LogFileName=compositor.trx' --results-directory artifacts/test-results/compositor
+```
+
+Para `GET http://127.0.0.1:8081/Orders/41414141-4141-4141-8141-414141414141/details`, sem Bearer o resultado esperado é 401. Com Mechanic, mas sem acesso interno autorizado à API OS real, o resultado é 503. Os casos de detalhe completo/parcial, paginação, busca e falhas das fontes são verificados pela suíte com HTTP simulado. A aplicação e os testes do Compositor dispensam PostgreSQL próprio e Docker.
+
+### Filas SQS locais e credenciais
+
+[Guia central: iniciar, testar, guardar resultados e encerrar](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/89ac6be7aa8e2ab5b0879ac2eb2869c9be5e7532/local/saga/README.md). Com Docker Linux iniciado, na raiz de **Infraestrutura**:
+
+```powershell
+python local/saga/sqs.py up --include-email --smoke
+```
+
+O perfil cria filas vazias em `https://127.0.0.1:9297`, região `us-east-1`, conta local `000000000000`, e grava `.aws-emulator/saga/endpoints.json`. De volta à raiz de **OS**:
+
+```powershell
+$env:SAGA_SQS_TEST_MANIFEST = (Resolve-Path ../GerenciamentoMecanicaInfraestrutura/.aws-emulator/saga/endpoints.json).Path
+$sagaLocalProfile = Get-Content -Raw $env:SAGA_SQS_TEST_MANIFEST | ConvertFrom-Json
+$sagaLocalProfile.endpoint
+$sagaLocalProfile.queues.os.queue_url
+$sagaLocalProfile.routes.GenerateQuote
+$sagaLocalProfile.routes.RepairCompleted
+$sagaLocalProfile.routes.SendEmail
+dotnet test GerenciamentoMecanicaOS.slnx -c Release --filter TestCategory=AwsEmulator --logger 'trx;LogFileName=os-sqs.trx' --results-directory artifacts/test-results/sqs
+```
+
+O manifesto contém `credentials_file`, `config_file` e `ca_bundle` temporários, entrada/DLQ em `queues.os` e destinos em `routes`. Os clientes locais de [SagaInboxTransport](tests/GerenciamentoMecanicaOS.Tests/SagaInboxTransport.cs) e [OutboxPublisherTests](tests/GerenciamentoMecanicaOS.Tests/OutboxPublisherTests.cs) carregam essas credenciais e validam a CA no cliente HTTPS, exercitando os componentes reais de consumo/publicação com banco de teste. Não use credenciais AWS reais nem copie os arquivos temporários para o Git.
+
+`SAGA_SQS_TEST_MANIFEST` é uma configuração **das suítes**, não um carregador automático do host. Os workers do host usam o cliente AWS SDK, nomes de fila e cadeia de credenciais configurados para o runtime; apenas definir a variável de teste e habilitar Inbox/Outbox não conecta esse host ao emulador com sua CA. O caminho local suportado neste guia executa os componentes de produção pelas suítes acima. Uma configuração de host avulso com endpoint/CA do emulador não foi validada nesta rodada.
+
+OS possui entrada `mecanica-<ambiente>-os-inbox` e DLQ `...-dlq` em [Terraform](terraform/sqs.tf), com cinco recebimentos, visibilidade de 60 segundos, retenção de quatro dias e DLQ de 14 dias. No perfil local, o prefixo é `mecanica-local-`. O produtor usa nomes e resolve URLs com `GetQueueUrl`; entrada e DLQ são do consumidor.
+
+| Worker do host em AWS | Configuração |
+| --- | --- |
+| Consumidor | `Inbox__Enabled=true`, `Inbox__Region`, `Inbox__QueueName`. |
+| Publicador | `Outbox__Enabled=true`, `Outbox__Region`, `Outbox__QueueNames__GenerateQuote`, `Outbox__QueueNames__RepairCompleted`, `Outbox__QueueNames__SendEmail`; as três rotas são obrigatórias. |
+
+Inbox e Outbox usam a mesma região. Em EKS a credencial vem de Pod Identity. O envelope de e-mail usa `UPDATE(payload)` concedido pelo SQL; a próxima subida segue database limpo, conforme o Job de inicialização. EmailFunction deve estar publicada antes de OS utilizar a fila operacional. Repetição de transporte/SMTP continua possível.
+
+Execute as suítes de OS/Email/Saga separadamente, sem disputar as filas. Ao terminar, na raiz de Infraestrutura execute `python local/saga/sqs.py down` e remova `SAGA_SQS_TEST_MANIFEST` da sessão. Reiniciar o perfil invalida credenciais/CA e descarta as filas anteriores.
+
+## Contratos da API
+
+### OS
+
+| Operação | Rota e sucesso |
+| --- | --- |
+| Abrir OS com cliente ativo/veículo vinculado | `POST /Orders`, 201. |
+| Consultar status | `GET /Orders/{id}/status`, 200; Mechanic ou Customer titular/ativo. |
+| Diagnóstico | `PATCH /Orders/{id}/diagnosis/start`, 204; `/diagnosis/complete`, 202 `WaitingForQuote`. |
+| Alterar levantamento | `POST`/`PATCH /Orders/{id}/services` ou `/materials`; inclusão 200, remoção 204. |
+| Executar/concluir reparo | `PATCH /Orders/{id}/execution/start` ou `/execution/complete`, 204. |
+| Entregar | `PATCH /Orders/{id}/delivery`, 204, após confirmação financeira. |
+
+[Contrato interno de OS](contracts/http/v1/orders.openapi.yaml) descreve detalhe, fila operacional, busca por veículo e consultas de titularidade/estado financeiro, com autorização específica. O Compositor usa `GET /internal/orders/operational` e `GET /internal/orders?vehicleId=...`, cujas páginas retornam `items`, `page`, `page_size`, `total_count`; resolve placas com `POST /internal/vehicles/lookup` de Atendimento.
+
+O contrato público de OS e o do Compositor são gerados separadamente a partir de [seus projetos](GerenciamentoMecanicaOS.slnx), excluindo `/internal/*` e `/health/*`. Com os hosts encerrados e a configuração local correspondente disponível:
+
+```powershell
+$osOpenApi = Join-Path (Get-Location) 'artifacts/openapi/os'
+$compositorOpenApi = Join-Path (Get-Location) 'artifacts/openapi/compositor'
+dotnet build src/GerenciamentoMecanicaOS/GerenciamentoMecanicaOS.csproj -c Release -p:OpenApiGenerateDocuments=true "-p:OpenApiDocumentsDirectory=$osOpenApi"
+dotnet build src/GerenciamentoMecanicaOS.Compositor/GerenciamentoMecanicaOS.Compositor.csproj -c Release -p:OpenApiGenerateDocuments=true "-p:OpenApiDocumentsDirectory=$compositorOpenApi"
+```
+
+Saída: `openapi.json` em cada diretório, OpenAPI 3.0. A CI publica os dois componentes em `openapi-<sha>`; a release deve preservar os contratos da versão entregue. [Schemas/exemplos SQS v1](contracts/sqs/README.md) identificam as mensagens por produtor/consumidor. Postman central e Swagger de release continuam pendentes das REQ-11-09/REQ-11-10; não há link fictício de publicação aqui.
+
+## Build e deploy
+
+| Unidade | Imagem, manifestos e pipelines |
+| --- | --- |
+| OS | [Dockerfile](Dockerfile), [base](deploy/kubernetes/base), [Hom](deploy/kubernetes/overlays/hom), [Prd](deploy/kubernetes/overlays/prd), [Deploy OS](.github/workflows/deploy.yml), [Destroy OS](.github/workflows/destroy.yml). |
+| Compositor | [Dockerfile.compositor](Dockerfile.compositor), [base](deploy/kubernetes/compositor/base), [Hom](deploy/kubernetes/compositor/overlays/hom), [Prd](deploy/kubernetes/compositor/overlays/prd), [Deploy Compositor](.github/workflows/deploy-compositor.yml), [Destroy Compositor](.github/workflows/destroy-compositor.yml). |
+| CI compartilhada do repositório | [ci.yml](.github/workflows/ci.yml): valida os dois builds/Dockerfiles, quatro overlays, contratos públicos, testes e cobertura/Sonar por workflow reutilizável fixado em SHA. |
+
+```powershell
+dotnet build GerenciamentoMecanicaOS.slnx -c Release
+docker build -t mecanica/os:local .
+docker build -f Dockerfile.compositor -t mecanica/compositor:local .
+kubectl kustomize deploy/kubernetes/overlays/hom
+kubectl kustomize deploy/kubernetes/overlays/prd
+kubectl kustomize deploy/kubernetes/compositor/overlays/hom
+kubectl kustomize deploy/kubernetes/compositor/overlays/prd
+```
+
+`develop → hom` e `main → prd`. Cada deploy é manual ou automático quando a variável `DEPLOY_AUTO_HOM`/`DEPLOY_AUTO_PRD` está habilitada. Ambos passam pela fila operacional do repositório, mas usam imagens/namespaces/identidades independentes: `mecanica/os`, namespace/Deployment/ServiceAccount `os`, `AWS_ROLE_ARN`; `mecanica/compositor`, namespace/Deployment/ServiceAccount `compositor`, `COMPOSITOR_AWS_ROLE_ARN`.
+
+O deploy seleciona revisão/CI aprovada e aplica a imagem por digest, verificando Deployment, ReplicaSet e Pods prontos. OS executa Job PostgreSQL com `Init.sql`, `GrantApplicationAccess.sql` e `VerifyReadiness.sql` antes do rollout. O Compositor não tem Job de banco. A disponibilidade das filas/dados deve ser preparada pelo proprietário antes do deploy; os workflows de workload não aplicam automaticamente o Terraform de filas.
+
+OS lê Secrets `/mecanica/<ambiente>/database/os` e `/mecanica/<ambiente>/base/jwt`; Compositor lê somente o JWT. As imagens validam HTTPS interno/RDS conforme suas configurações. A base mantém namespaces, CA/TLS, NetworkPolicies, NLB/listeners/targets e Pod Identity. O ingresso é 8082 → NodePort 30082 → OS/8080 e 8085 → 30085 → Compositor/8080; APIs internas de negócio usam ClusterIP/8443. O Compositor é chamador dessas APIs, sem receptor de negócio 8443.
+
+O [descarte](deploy/DESTROY.md) de OS tem fases `workload` e `resources` (fila/DLQ). O Compositor possui descarte somente de workload. Ambos dependem da remoção do Gateway/VPC Link; os dados exigem os demais consumidores ausentes. O procedimento preserva o namespace da base e a camada persistente conforme a topologia.
+
+## Testes e evidências
+
+### Suíte completa e alternativa sem Docker
+
+Com Docker Linux, PostgreSQL descartável e o SQS local iniciado/manifesto configurado quando necessário:
+
+```powershell
+dotnet test GerenciamentoMecanicaOS.slnx -c Release --logger trx --results-directory artifacts/test-results
+```
+
+Os testes HTTP substituem dependências de negócio externas e usam PostgreSQL 16.15. `OrdersFlowTests` aceita conexões externas para database vazio/papel app; `OutboxPublisherTests` cria seu próprio PostgreSQL via Testcontainers, mesmo com essas variáveis. Os casos `AwsEmulator` precisam do manifesto. A suíte completa, portanto, requer Docker; testes ignorados não comprovam o transporte.
+
+Para a alternativa local limitada, crie `os_tests` vazio com proprietário `mecanica_os_init`, sem aplicar o schema; a fixture o instala. Use os papéis preparados na seção local:
+
+```powershell
+psql -X --username postgres --dbname postgres --set=ON_ERROR_STOP=1 --command 'CREATE DATABASE os_tests OWNER mecanica_os_init;'
+if ($LASTEXITCODE -ne 0) { throw 'Falha ao criar o database vazio dos testes.' }
+$env:OS_TEST_DB_CONNECTION = "Host=127.0.0.1;Port=$env:PGPORT;Database=os_tests;Username=mecanica_os_init;Password=os-init-local"
+$env:OS_TEST_APP_DB_CONNECTION = "Host=127.0.0.1;Port=$env:PGPORT;Database=os_tests;Username=mecanica_os_app;Password=os-app-local"
+dotnet test tests/GerenciamentoMecanicaOS.Tests -c Release --filter 'FullyQualifiedName!~OutboxPublisherTests&TestCategory!=AwsEmulator' --logger 'trx;LogFileName=os-local.trx' --results-directory artifacts/test-results/os-local
+dotnet test tests/GerenciamentoMecanicaOS.Compositor.Tests -c Release --logger 'trx;LogFileName=compositor.trx' --results-directory artifacts/test-results/compositor
+```
+
+O primeiro comando exclui explicitamente a classe dependente de Docker e a categoria SQS; não representa a suíte completa. A suíte do Compositor usa HTTP simulado e é executada integralmente. Repita a rodada de OS somente com outro database de testes vazio. Retire as duas variáveis `OS_TEST_*` para voltar ao padrão Testcontainers.
+
+### Cobertura, recuperação e versão entregue
+
+O mínimo é **80% das linhas de produção de OS**. [coverage.config.xml](coverage.config.xml) mede `GerenciamentoMecanicaOS.dll`; [coverage.sonar.config.xml](coverage.sonar.config.xml) mede separadamente o Compositor para análise complementar. Filtros excluem assemblies de teste/dependências e código marcado como gerado. Com `dotnet-coverage` disponível e as dependências da suíte completa preparadas:
+
+```powershell
+dotnet build GerenciamentoMecanicaOS.slnx -c Release
+dotnet-coverage collect "dotnet test GerenciamentoMecanicaOS.slnx -c Release --no-build --no-restore --logger trx --results-directory artifacts/test-results" --settings coverage.config.xml --output artifacts/coverage/OS.cobertura.xml --output-format cobertura
+```
+
+Uma coleta parcial precisa registrar os filtros e não substitui a cobertura da suíte exigida para a entrega. O Compositor não entra no denominador do relatório principal de OS.
+
+Para retomar uma mensagem `FAILED`, com a conexão do papel app configurada, use seu UUID original; o comando só reagenda o mesmo registro:
+
+```powershell
+$messageId = 'UUID-DA-MENSAGEM-FAILED'
+dotnet run --project src/GerenciamentoMecanicaOS --no-launch-profile -- --resume-outbox $messageId
+```
+
+Em AWS o comando usa a mesma referência de Secret de banco do Deployment e dispensa leitura do JWT. Não recrie `message_id` nem substitua uma compensação por novo evento. [Operação da Saga](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/89ac6be7aa8e2ab5b0879ac2eb2869c9be5e7532/operations/saga-recovery.md).
+
+[Registro da verificação local da REQ-11-03](docs/evidencias/req-11-03-verificacao-local.md) reúne os resultados e o escopo efetivamente executado. Os artefatos completos ficam em `artifacts/req-11-03/`, ignorados pelo Git.
+
+| Evidência da versão entregue | Estado |
+| --- | --- |
+| Release/tag/commit integrado | Pendente da publicação da entrega. |
+| Cobertura/resultado de testes preservados | Pendente da suíte completa e do vínculo à release. A rodada local identifica os testes selecionados e seus limites. |
+| OpenAPI de OS e do Compositor | Gerados localmente; a revisão da entrega deve preservar ambos e seus hashes. |
+| Deploy de OS e do Compositor | Pendente de vínculos por workload: digest, ambiente, SHA integrado/testado, execução/tentativa e rollout. Cada deploy gera seu próprio `service-deploy.json`. |
+| Integração SQS/ambiente | Não reexecutada nesta rodada sem Docker; o guia identifica endpoint/URLs/credenciais/CA e os comandos das suítes. Aceites reais de Gateway, IAM e ciclo do ambiente permanecem em Hom. |
+| Postman/Swagger central | Pendentes das REQ-11-09/REQ-11-10. |
+
+O [modelo e checklist comuns](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/89ac6be7aa8e2ab5b0879ac2eb2869c9be5e7532/docs/documentacao/README.md) orienta a revisão. Links de Infraestrutura fixam o commit local conferido e dependem da publicação dessa revisão no GitHub. A tarefa documental permanece em revisão enquanto faltar a evidência da versão entregue.
