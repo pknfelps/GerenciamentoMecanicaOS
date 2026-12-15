@@ -4,7 +4,7 @@ O serviço é proprietário da abertura, do diagnóstico, do reparo, da entrega 
 
 ## Topologia e propriedade
 
-[Topologia e propriedade dos recursos da Fase 4](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/c46a44eff6b198a08edb62f0ee91141c5872dcda/docs/arquitetura/topologia.md).
+[Visão geral da arquitetura](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/db2161810222b800d02b17382695a87affbfb2b2/docs/arquitetura/README.md) · [Topologia e propriedade](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/db2161810222b800d02b17382695a87affbfb2b2/docs/arquitetura/topologia.md) · [Integrações HTTP/SQS](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/db2161810222b800d02b17382695a87affbfb2b2/docs/arquitetura/integracoes.md) · [Guia de SQS local e resultados](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/db2161810222b800d02b17382695a87affbfb2b2/local/saga/README.md).
 
 OS mantém seu workload, schema/carga em `mecanica_os`, outbox, entrada SQS e DLQ. O Compositor tem `Dockerfile.compositor`, imagem, Deployment, Services, ServiceAccount e workflows próprios no mesmo repositório, com namespace e identidade de deploy independentes. Ele consulta as quatro APIs por HTTPS e não possui banco ou fila.
 
@@ -12,7 +12,7 @@ OS mantém seu workload, schema/carga em `mecanica_os`, outbox, entrada SQS e DL
 
 OS é responsável pelo status e pelo histórico. Persiste cada transição com as referências da operação e a mensagem de saída ou a confirmação recebida. A conclusão do diagnóstico publica `GenerateQuote`, e a conclusão do reparo publica `RepairCompleted`.
 
-[Coreografia e diagramas](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/2fdaf555630d2f244d80e1e48ff5a91971c50f6a/docs/arquitetura/saga.md) · [Contratos SQS](contracts/sqs/README.md) · [Perfil local da Saga](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/2fdaf555630d2f244d80e1e48ff5a91971c50f6a/local/saga/README.md)
+[Coreografia e diagramas](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/db2161810222b800d02b17382695a87affbfb2b2/docs/arquitetura/saga.md) · [Contratos SQS](contracts/sqs/README.md) · [Perfil local da Saga](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/db2161810222b800d02b17382695a87affbfb2b2/local/saga/README.md)
 
 ## Build e execução local
 
