@@ -2,6 +2,12 @@
 
 O serviço é proprietário da abertura, do diagnóstico, do reparo, da entrega e do histórico das ordens. O compositor tem seu próprio executável na mesma solução.
 
+## Topologia e propriedade
+
+[Topologia e propriedade dos recursos da Fase 4](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/c46a44eff6b198a08edb62f0ee91141c5872dcda/docs/arquitetura/topologia.md).
+
+OS mantém seu workload, schema/carga em `mecanica_os`, outbox, entrada SQS e DLQ. O Compositor tem `Dockerfile.compositor`, imagem, Deployment, Services, ServiceAccount e workflows próprios no mesmo repositório, com namespace e identidade de deploy independentes. Ele consulta as quatro APIs por HTTPS e não possui banco ou fila.
+
 ## Participação na Saga
 
 OS é responsável pelo status e pelo histórico. Persiste cada transição com as referências da operação e a mensagem de saída ou a confirmação recebida. A conclusão do diagnóstico publica `GenerateQuote`, e a conclusão do reparo publica `RepairCompleted`.
