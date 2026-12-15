@@ -306,13 +306,15 @@ Em AWS o comando usa a mesma referência de Secret de banco do Deployment e disp
 
 [Registro da verificação local da REQ-11-03](docs/evidencias/req-11-03-verificacao-local.md) reúne os resultados e o escopo efetivamente executado. Os artefatos completos ficam em `artifacts/req-11-03/`, ignorados pelo Git.
 
+A revalidação da solução completa com Docker/PostgreSQL 16.15 e SQS local, sem filtro de testes, aprovou **121 testes de OS e 55 do Compositor, zero falhos e zero ignorados**. Coberturas separadas: **85,82% de OS** (1.198/1.396 linhas) e **94,57% do Compositor** (488/516). Inclui outbox, consumidor, compensação e notificação operacional SQS; relatórios em `artifacts/req-11-03/docker-20261215/`.
+
 | Evidência da versão entregue | Estado |
 | --- | --- |
 | Release/tag/commit integrado | Pendente da publicação da entrega. |
-| Cobertura/resultado de testes preservados | Pendente da suíte completa e do vínculo à release. A rodada local identifica os testes selecionados e seus limites. |
+| Cobertura/resultado de testes preservados | Suíte local completa aprovada: OS 121/85,82%; Compositor 55/94,57%. Falta preservar os relatórios vinculados à release entregue. |
 | OpenAPI de OS e do Compositor | Gerados localmente; a revisão da entrega deve preservar ambos e seus hashes. |
 | Deploy de OS e do Compositor | Pendente de vínculos por workload: digest, ambiente, SHA integrado/testado, execução/tentativa e rollout. Cada deploy gera seu próprio `service-deploy.json`. |
-| Integração SQS/ambiente | Não reexecutada nesta rodada sem Docker; o guia identifica endpoint/URLs/credenciais/CA e os comandos das suítes. Aceites reais de Gateway, IAM e ciclo do ambiente permanecem em Hom. |
+| Integração SQS/ambiente | Consumo/publicação, compensação e notificação operacional aprovados nas suítes locais com manifesto/CA. Aceites reais de Gateway, IAM e ciclo do ambiente permanecem em Hom. |
 | Postman/Swagger central | Pendentes das REQ-11-09/REQ-11-10. |
 
 O [modelo e checklist comuns](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/89ac6be7aa8e2ab5b0879ac2eb2869c9be5e7532/docs/documentacao/README.md) orienta a revisão. Links de Infraestrutura fixam o commit local conferido e dependem da publicação dessa revisão no GitHub. A tarefa documental permanece em revisão enquanto faltar a evidência da versão entregue.
