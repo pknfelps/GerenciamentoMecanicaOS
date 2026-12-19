@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using System.Reflection;
 using System.Text.Json;
 using Microsoft.AspNetCore.Routing;
@@ -18,6 +19,10 @@ internal static class ServiceTelemetry
     internal const string SafeMessage = "Evento tecnico registrado.";
     internal const string SafeError = "Falha tecnica na operacao.";
     internal const string RouteProperty = "mecanica.telemetry.route";
+    private static readonly HashSet<string> OrderStatuses = ["Received", "InDiagnosis", "WaitingForQuote", "WaitingForApproval", "WaitingForExecution", "InExecution", "WaitingForPayment", "WaitingForDelivery", "Finished", "Delivered"];
+    private static readonly HashSet<string> OrderReasons = ["OrderCreated", "DiagnosisStarted", "DiagnosisCompleted", "QuoteIssued", "QuoteApproved", "BudgetRejected", "ReservationReopened", "ReservationCompensated", "ExecutionStarted", "ServiceCompleted", "PaymentConfirmed", "VehicleDelivered"];
+    private static readonly HashSet<string> OrderStages = ["received", "diagnosis", "quote_issue", "approval", "execution_wait", "execution", "payment", "delivery_wait", "finished", "delivered", "other"];
+    private static readonly HashSet<string> OrderOutcomes = ["created", "started", "completed", "issued", "approved", "rejected", "reopened", "compensated", "paid", "delivered", "other"];
     private static readonly HashSet<string> Methods = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
 
     public static WebApplicationBuilder AddServiceObservability(this WebApplicationBuilder builder, string serviceName)
@@ -63,13 +68,14 @@ internal static class ServiceTelemetry
                 .AddProcessor(new SafeTraceProcessor())
                 .AddOtlpExporter(options => Configure(options, settings, "traces")))
             .WithMetrics(metrics => metrics
-                .AddMeter("Microsoft.AspNetCore.Hosting", "System.Runtime", "Npgsql", "Mecanica.Integrations")
+                .AddMeter("Microsoft.AspNetCore.Hosting", "System.Runtime", "Npgsql", "Mecanica.Integrations", "Mecanica.Orders")
                 .AddView("http.*", new MetricStreamConfiguration
                 {
                     TagKeys = ["http.request.method", "http.route", "http.response.status_code", "network.protocol.version", "error.type"]
                 })
                 .AddView("db.*", new MetricStreamConfiguration { TagKeys = ["db.system.name", "db.operation.name", "error.type"] })
                 .AddView("mecanica.integrations.*", new MetricStreamConfiguration { TagKeys = ["integration", "operation", "purpose", "outcome"] })
+                .AddView(OrderMetricView)
                 .SetExemplarFilter(ExemplarFilterType.AlwaysOff)
                 .AddOtlpExporter((options, reader) =>
                 {
@@ -89,6 +95,20 @@ internal static class ServiceTelemetry
         });
         builder.Logging.AddFilter<OpenTelemetryLoggerProvider>(null, LogLevel.Information);
         return builder;
+    }
+
+    internal static MetricStreamConfiguration? OrderMetricView(Instrument instrument)
+    {
+        if (instrument.Meter.Name != "Mecanica.Orders") return null;
+        string[] tags = ["stage", "outcome", "previous.status", "status", "completion.reason"];
+        // Histogram aggregation on a Counter invalidates the view, including its attribute filter.
+        return instrument is Histogram<double>
+            ? new ExplicitBucketHistogramConfiguration
+            {
+                TagKeys = tags,
+                Boundaries = [0, 1, 5, 15, 30, 60, 120, 300, 600, 1800, 3600, 7200, 14400, 28800, 86400, 172800, 604800]
+            }
+            : new MetricStreamConfiguration { TagKeys = tags };
     }
 
     private static void Configure(OtlpExporterOptions options, TelemetrySettings settings, string signal)
@@ -121,11 +141,18 @@ internal static class ServiceTelemetry
         {
             var key = pair.Key.ToLowerInvariant().Replace("orderid", "order_id").Replace("messageid", "message_id")
                 .Replace("operationid", "operation_id").Replace("chargeid", "charge_id").Replace("quoteversion", "quote_version");
-            if (key is "order_id" or "message_id" or "operation_id" or "charge_id" &&
+            if (key is "order_id" or "message_id" or "operation_id" or "charge_id" or "transition_id" &&
                 Guid.TryParse(pair.Value?.ToString(), out var id))
                 fields[key] = id.ToString();
-            else if (key == "quote_version" && int.TryParse(pair.Value?.ToString(), out var version) && version > 0)
+            else if (key is "quote_version" or "sequence" && int.TryParse(pair.Value?.ToString(), out var version) && version > 0)
                 fields[key] = version;
+            else if (key is "previous_status" or "new_status" && pair.Value is string status && OrderStatuses.Contains(status))
+                fields[key] = status;
+            else if (key == "reason" && pair.Value is string reason && OrderReasons.Contains(reason)) fields[key] = reason;
+            else if (key == "stage" && pair.Value is string stage && OrderStages.Contains(stage)) fields[key] = stage;
+            else if (key == "outcome" && pair.Value is string outcome && OrderOutcomes.Contains(outcome)) fields[key] = outcome;
+            else if (key == "occurred_at" && pair.Value is DateTime { Kind: DateTimeKind.Utc } at && at != DateTime.MinValue && at != DateTime.MaxValue)
+                fields[key] = at;
         }
         if (error is not null)
             fields["exception.type"] = error.GetType().FullName;
@@ -217,6 +244,8 @@ internal sealed class SafeTraceProcessor : BaseProcessor<Activity>
 {
     public override void OnEnd(Activity activity)
     {
+        var transition = activity.Source.Name == "Mecanica.Orders" && activity.Kind == ActivityKind.Internal;
+        var transitionFields = transition ? ServiceTelemetry.LogFields(activity.TagObjects, null) : [];
         var database = activity.Source.Name == "Npgsql";
         var method = ServiceTelemetry.Method(activity.GetTagItem("http.request.method") as string);
         var status = activity.GetTagItem("http.response.status_code");
@@ -229,7 +258,12 @@ internal sealed class SafeTraceProcessor : BaseProcessor<Activity>
         foreach (var tag in activity.TagObjects.ToArray()) activity.SetTag(tag.Key, null);
         foreach (var item in activity.Baggage.ToArray()) activity.SetBaggage(item.Key, null);
         activity.TraceStateString = null;
-        if (outbox)
+        if (transition)
+        {
+            activity.DisplayName = "order transition";
+            foreach (var field in transitionFields) activity.SetTag(field.Key, field.Value);
+        }
+        else if (outbox)
         {
             activity.DisplayName = "sqs publish";
             activity.SetTag("messaging.system", "aws_sqs");

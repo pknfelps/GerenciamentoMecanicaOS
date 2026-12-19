@@ -47,6 +47,8 @@ public partial class OrdersFlowTests
         await PatchAsync(id, "diagnosis/start", HttpStatusCode.NoContent);
         var operation = await LockDiagnosisAsync(id);
         var message = Guid.NewGuid();
+        using var measurements = new OrderMetricRecorder();
+        using var spans = new OrderTransitionRecording();
         await using var db = new NpgsqlConnection(initializerConnectionString);
         await db.ExecuteAsync($"ALTER TABLE order_outbox ADD CONSTRAINT reject_email_test CHECK (order_id <> '{id:D}' OR message_type <> 'SendEmail' OR payload->>'status' <> 'WaitingForApproval')");
         try
@@ -60,8 +62,13 @@ public partial class OrdersFlowTests
             Assert.That(await db.QuerySingleAsync<int>("SELECT count(*)::int FROM order_status_history WHERE order_id=@Id AND new_status='WaitingForApproval'", new { Id = id }), Is.Zero);
         }
         finally { await db.ExecuteAsync("ALTER TABLE order_outbox DROP CONSTRAINT reject_email_test"); }
+        Assert.That(measurements.Samples, Is.Empty, "Rollback cannot produce committed metrics.");
+        Assert.That(spans.Spans, Is.Empty, "Rollback cannot produce a committed transition span.");
         await ConsumeEmailSignalAsync(id, message, new(OrderSignalKind.QuoteIssued, 1, OperationId: operation));
         await VerifyStatusAsync(id, "WaitingForApproval");
+        Assert.That(measurements.Named("transitions").Count(), Is.EqualTo(1));
+        Assert.That(spans.Spans, Has.Count.EqualTo(1));
+        Assert.That(spans.Spans.Single().Tags["message_id"], Is.EqualTo(message.ToString()));
         Assert.That(await db.QuerySingleAsync<int>("SELECT count(*)::int FROM order_outbox WHERE order_id=@Id AND message_type='SendEmail' AND payload->>'status'='WaitingForApproval'", new { Id = id }), Is.EqualTo(1));
     }
 

@@ -326,3 +326,5 @@ Verificação local da REQ-10-02: **132 testes de OS e 65 do Compositor aprovado
 O [guia de observabilidade](docs/observabilidade.md) descreve identidade, configuração OTLP, propagação W3C, sanitização, testes completos e o aceite integrado da próxima subida de Hom. [Evidência da REQ-10-02](docs/evidencias/req-10-02.md).
 
 A REQ-10-03 persiste o contexto W3C junto da outbox e o publica como atributo SQS, preservando-o nas retentativas e na retomada. Cada tentativa tem seu próprio span: [contrato e reprodução](docs/observabilidade.md#contexto-durável-e-publicação-sqs--req-10-03) e [resultados completos/capturas locais](docs/evidencias/req-10-03.md). Consumo/e-mail seguem na REQ-10-04 e o aceite integrado permanece na próxima subida de Hom.
+
+A REQ-10-05 observa cada transição confirmada da OS, reaproveitando os histogramas de diagnóstico, execução e espera de entrega com os marcos distribuídos. [Contrato, consultas e reprodução](docs/observabilidade-etapas.md) · [Testes completos e evidências](docs/evidencias/req-10-05.md). As métricas usam dimensões agregáveis; IDs técnicos permanecem em logs/traces.
