@@ -1,0 +1,134 @@
+{
+  "origin": "Actual local SQS ReceiveMessage attributes and SDK in-memory exporter; synthetic test data only.",
+  "retry_sampler": "AlwaysOnSampler in test recorder, independently of original sampling flag; production respects its configured sampler.",
+  "sqs_receives": [
+    {
+      "kind": "observed-local-sqs-receive",
+      "message_type": "GenerateQuote",
+      "message_id": "c015061d-fcb6-40d3-9222-f7b4420a0324",
+      "traceparent": "00-68dde39adf3033718770f556dd87adb2-ea44ffc05ae45b59-01",
+      "data_type": "String",
+      "failed_attempt_preserved_context": true,
+      "attempts": 2
+    },
+    {
+      "kind": "observed-local-sqs-receive",
+      "message_type": "RepairCompleted",
+      "message_id": "ec5f6bd8-1ba8-4ee2-917f-e8771bebe193",
+      "traceparent": "00-0554cb29a4cfb028753df4465ba1b845-64a70ee672e5cd36-01",
+      "data_type": "String",
+      "failed_attempt_preserved_context": true,
+      "attempts": 2
+    },
+    {
+      "kind": "observed-local-sqs-receive",
+      "message_type": "SendEmail",
+      "message_id": "b0e13e94-1056-4073-b04c-2fbfa2d9bc78",
+      "traceparent": "00-dc94146697f9c60fee7d1ee00e8c6e95-158c6df633b76bec-01",
+      "data_type": "String",
+      "failed_attempt_preserved_context": true,
+      "attempts": 2
+    }
+  ],
+  "retry_resume": {
+    "message_id": "347780e8-d44f-421c-842e-5a8e72140ac1",
+    "traceparent": "00-34f6d8a7e94899a3a04a718c5da1d1b5-3953116d20909483-00",
+    "attempts": [
+      {
+        "TraceId": "34f6d8a7e94899a3a04a718c5da1d1b5",
+        "SpanId": "550f6dc0a5d54e05",
+        "ParentSpanId": "3953116d20909483",
+        "Name": "sqs publish",
+        "Kind": "Producer",
+        "Status": "Error",
+        "Tags": {
+          "messaging.system": "aws_sqs",
+          "messaging.operation.name": "send",
+          "messaging.message.id": "347780e8-d44f-421c-842e-5a8e72140ac1",
+          "order_id": "74e11e2e-7bce-4019-a069-fafbbb34ddc9",
+          "messaging.operation.attempt": 1,
+          "error.type": "messaging.publish.failed"
+        }
+      },
+      {
+        "TraceId": "34f6d8a7e94899a3a04a718c5da1d1b5",
+        "SpanId": "61dc9730187e5ec6",
+        "ParentSpanId": "3953116d20909483",
+        "Name": "sqs publish",
+        "Kind": "Producer",
+        "Status": "Error",
+        "Tags": {
+          "messaging.system": "aws_sqs",
+          "messaging.operation.name": "send",
+          "messaging.message.id": "347780e8-d44f-421c-842e-5a8e72140ac1",
+          "order_id": "74e11e2e-7bce-4019-a069-fafbbb34ddc9",
+          "messaging.operation.attempt": 2,
+          "error.type": "messaging.publish.failed"
+        }
+      },
+      {
+        "TraceId": "34f6d8a7e94899a3a04a718c5da1d1b5",
+        "SpanId": "2a41865b64be3c76",
+        "ParentSpanId": "3953116d20909483",
+        "Name": "sqs publish",
+        "Kind": "Producer",
+        "Status": "Error",
+        "Tags": {
+          "messaging.system": "aws_sqs",
+          "messaging.operation.name": "send",
+          "messaging.message.id": "347780e8-d44f-421c-842e-5a8e72140ac1",
+          "order_id": "74e11e2e-7bce-4019-a069-fafbbb34ddc9",
+          "messaging.operation.attempt": 3,
+          "error.type": "messaging.publish.failed"
+        }
+      },
+      {
+        "TraceId": "34f6d8a7e94899a3a04a718c5da1d1b5",
+        "SpanId": "d814b2f5b6fc3e4e",
+        "ParentSpanId": "3953116d20909483",
+        "Name": "sqs publish",
+        "Kind": "Producer",
+        "Status": "Error",
+        "Tags": {
+          "messaging.system": "aws_sqs",
+          "messaging.operation.name": "send",
+          "messaging.message.id": "347780e8-d44f-421c-842e-5a8e72140ac1",
+          "order_id": "74e11e2e-7bce-4019-a069-fafbbb34ddc9",
+          "messaging.operation.attempt": 4,
+          "error.type": "messaging.publish.failed"
+        }
+      },
+      {
+        "TraceId": "34f6d8a7e94899a3a04a718c5da1d1b5",
+        "SpanId": "d57393b00859b54d",
+        "ParentSpanId": "3953116d20909483",
+        "Name": "sqs publish",
+        "Kind": "Producer",
+        "Status": "Error",
+        "Tags": {
+          "messaging.system": "aws_sqs",
+          "messaging.operation.name": "send",
+          "messaging.message.id": "347780e8-d44f-421c-842e-5a8e72140ac1",
+          "order_id": "74e11e2e-7bce-4019-a069-fafbbb34ddc9",
+          "messaging.operation.attempt": 5,
+          "error.type": "messaging.publish.failed"
+        }
+      },
+      {
+        "TraceId": "34f6d8a7e94899a3a04a718c5da1d1b5",
+        "SpanId": "d023a5153f75041f",
+        "ParentSpanId": "3953116d20909483",
+        "Name": "sqs publish",
+        "Kind": "Producer",
+        "Status": "Ok",
+        "Tags": {
+          "messaging.system": "aws_sqs",
+          "messaging.operation.name": "send",
+          "messaging.message.id": "347780e8-d44f-421c-842e-5a8e72140ac1",
+          "order_id": "74e11e2e-7bce-4019-a069-fafbbb34ddc9",
+          "messaging.operation.attempt": 1
+        }
+      }
+    ]
+  }
+}

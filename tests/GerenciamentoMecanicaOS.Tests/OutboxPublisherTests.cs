@@ -1,3 +1,5 @@
+using GerenciamentoMecanica.OutboxTesting;
+using GerenciamentoMecanica.Observability;
 using Amazon.Runtime;
 using Amazon.Runtime.CredentialManagement;
 using Amazon.SQS;
@@ -69,9 +71,9 @@ public sealed partial class OutboxPublisherTests
             DELETE FROM order_outbox;
             INSERT INTO orders (id, customer_id, vehicle_id, status, reservation_confirmed, quote_version)
                 VALUES (@OrderId, @CustomerId, @VehicleId, 'Received', false, 0);
-            INSERT INTO order_outbox (message_id, order_id, message_type, created_at, payload)
-                VALUES (@Id, @OrderId, @Type, CURRENT_TIMESTAMP, CAST(@Payload AS jsonb));
-            """, new { Id = messageId, OrderId = orderId, Type = messageType, Payload = payload, CustomerId = Guid.NewGuid(), VehicleId = Guid.NewGuid() });
+            INSERT INTO order_outbox (message_id, order_id, message_type, created_at, trace_parent, payload)
+                VALUES (@Id, @OrderId, @Type, CURRENT_TIMESTAMP, @TraceParent, CAST(@Payload AS jsonb));
+            """, new { Id = messageId, OrderId = orderId, Type = messageType, Payload = payload, TraceParent = OutboxTelemetry.Capture(), CustomerId = Guid.NewGuid(), VehicleId = Guid.NewGuid() });
         clock.Set(DateTimeOffset.UtcNow.AddSeconds(1));
     }
 
@@ -191,9 +193,17 @@ public sealed partial class OutboxPublisherTests
         Assert.That(published.PublishedAt, Is.Not.Null);
         var delivered = await sqs.ReceiveMessageAsync(new ReceiveMessageRequest
         {
-            QueueUrl = queueUrl, MaxNumberOfMessages = 1, WaitTimeSeconds = 2
+            QueueUrl = queueUrl, MaxNumberOfMessages = 1, WaitTimeSeconds = 2, MessageAttributeNames = ["All"]
         });
         var body = delivered.Messages.Single();
+        Assert.That(body.MessageAttributes.Keys, Is.EquivalentTo(new[] { "traceparent" }));
+        Assert.That(body.MessageAttributes["traceparent"].DataType, Is.EqualTo("String"));
+        Assert.That(body.MessageAttributes["traceparent"].StringValue, Is.EqualTo(original.TraceParent));
+        Assert.That(failure.TraceParent, Is.EqualTo(original.TraceParent));
+        Assert.That(published.TraceParent, Is.EqualTo(original.TraceParent));
+        TraceEvidence.Write("sqs-" + messageType, new { kind = "observed-local-sqs-receive", message_type = messageType,
+            message_id = messageId, traceparent = body.MessageAttributes["traceparent"].StringValue, data_type = body.MessageAttributes["traceparent"].DataType,
+            failed_attempt_preserved_context = failure.TraceParent == original.TraceParent, attempts = published.Attempts });
         using var decoded = JsonDocument.Parse(body.Body);
         Assert.That(decoded.RootElement.GetProperty("message_id").GetGuid(), Is.EqualTo(messageId));
         Assert.That(decoded.RootElement.GetProperty("message_type").GetString(), Is.EqualTo(messageType));
@@ -210,13 +220,13 @@ public sealed partial class OutboxPublisherTests
         await using var connection = await dataSource.OpenConnectionAsync();
         return await connection.QuerySingleAsync<PublicationRow>("""
             SELECT status, attempt_count AS "Attempts", next_attempt_at AS "NextAttemptAt",
-                published_at AS "PublishedAt", last_error AS "Error", payload::text AS "Payload"
+                published_at AS "PublishedAt", last_error AS "Error", payload::text AS "Payload", trace_parent AS "TraceParent"
             FROM order_outbox WHERE message_id = @Id
             """, new { Id = messageId });
     }
 
     private sealed record PublicationRow(string Status, int Attempts, DateTime NextAttemptAt, DateTime? PublishedAt,
-        string? Error, string Payload);
+        string? Error, string Payload, string TraceParent);
 
     private sealed class PublisherClock : TimeProvider
     {
@@ -230,6 +240,7 @@ public sealed partial class OutboxPublisherTests
         new AmazonSQSConfig { ServiceURL = "https://127.0.0.1:1", AuthenticationRegion = "us-east-1" })
     {
         public List<string> Bodies { get; } = [];
+        public List<string> TraceParents { get; } = [];
         public Func<CancellationToken, Task<SendMessageResponse>> Send { get; set; } =
             _ => Task.FromResult(new SendMessageResponse());
 
@@ -239,6 +250,9 @@ public sealed partial class OutboxPublisherTests
         public override Task<SendMessageResponse> SendMessageAsync(SendMessageRequest request, CancellationToken cancellationToken)
         {
             Bodies.Add(request.MessageBody);
+            Assert.That(request.MessageAttributes.Keys, Is.EquivalentTo(new[] { "traceparent" }));
+            Assert.That(request.MessageAttributes["traceparent"].DataType, Is.EqualTo("String"));
+            TraceParents.Add(request.MessageAttributes["traceparent"].StringValue);
             return Send(cancellationToken);
         }
     }

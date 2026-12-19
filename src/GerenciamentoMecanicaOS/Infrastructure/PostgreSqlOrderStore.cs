@@ -1,3 +1,4 @@
+using GerenciamentoMecanica.Observability;
 using Dapper;
 using GerenciamentoMecanicaOS.Application;
 using GerenciamentoMecanicaOS.Domain;
@@ -177,11 +178,11 @@ public sealed partial class PostgreSqlOrderStore(NpgsqlDataSource dataSource, Ti
 
         // The intent contains owner IDs, never a replicated customer contact or financial projection.
         await connection.ExecuteAsync(new CommandDefinition("""
-            INSERT INTO order_outbox(message_id, order_id, message_type, created_at, payload)
-            VALUES (@MessageId, @OrderId, 'SendEmail', @CreatedAt, CAST(@Payload AS jsonb))
+            INSERT INTO order_outbox(message_id, order_id, message_type, created_at, trace_parent, payload)
+            VALUES (@MessageId, @OrderId, 'SendEmail', @CreatedAt, @TraceParent, CAST(@Payload AS jsonb))
             """, new
         {
-            MessageId = Guid.NewGuid(), OrderId = orderId, CreatedAt = at,
+            MessageId = Guid.NewGuid(), OrderId = orderId, CreatedAt = at, TraceParent = OutboxTelemetry.Capture(),
             Payload = JsonSerializer.Serialize(new
             {
                 customer_id = order.State.CustomerId, status = transition.NewStatus.ToString(),
@@ -205,11 +206,11 @@ public sealed partial class PostgreSqlOrderStore(NpgsqlDataSource dataSource, Ti
             fields["completed_at"] = at;
         }
         await connection.ExecuteAsync(new CommandDefinition("""
-            INSERT INTO order_outbox(message_id, order_id, message_type, created_at, payload)
-            VALUES (@MessageId, @OrderId, @MessageType, @CreatedAt, CAST(@Payload AS jsonb))
+            INSERT INTO order_outbox(message_id, order_id, message_type, created_at, trace_parent, payload)
+            VALUES (@MessageId, @OrderId, @MessageType, @CreatedAt, @TraceParent, CAST(@Payload AS jsonb))
             """, new
         {
-            MessageId = messageId, OrderId = orderId, message.MessageType, CreatedAt = at,
+            MessageId = messageId, OrderId = orderId, message.MessageType, CreatedAt = at, TraceParent = OutboxTelemetry.Capture(),
             Payload = JsonSerializer.Serialize(fields, JsonOptions)
         }, transaction, cancellationToken: cancellationToken));
         return messageId;

@@ -321,6 +321,8 @@ O [modelo e checklist comuns](https://github.com/pknfelps/GerenciamentoMecanicaI
 
 ## Instrumentação dos fluxos HTTP
 
-Verificação local atual da REQ-10-02: **132 testes de OS e 65 do Compositor aprovados, zero falhos/ignorados; coberturas 87,19% e 94,94%, respectivamente**.
+Verificação local da REQ-10-02: **132 testes de OS e 65 do Compositor aprovados, zero falhos/ignorados; coberturas 87,19% e 94,94%, respectivamente**.
 
 O [guia de observabilidade](docs/observabilidade.md) descreve identidade, configuração OTLP, propagação W3C, sanitização, testes completos e o aceite integrado da próxima subida de Hom. [Evidência da REQ-10-02](docs/evidencias/req-10-02.md).
+
+A REQ-10-03 persiste o contexto W3C junto da outbox e o publica como atributo SQS, preservando-o nas retentativas e na retomada. Cada tentativa tem seu próprio span: [contrato e reprodução](docs/observabilidade.md#contexto-durável-e-publicação-sqs--req-10-03) e [resultados completos/capturas locais](docs/evidencias/req-10-03.md). Consumo/e-mail seguem na REQ-10-04 e o aceite integrado permanece na próxima subida de Hom.
