@@ -19,3 +19,4 @@ configMapGenerator:
       - Runtime__JwtSecretId=/mecanica/hom/base/jwt
       - Jwt__Issuer=mecanica-hom-auth
       - Jwt__Audience=mecanica-hom-api
+      - Runtime__Environment=hom

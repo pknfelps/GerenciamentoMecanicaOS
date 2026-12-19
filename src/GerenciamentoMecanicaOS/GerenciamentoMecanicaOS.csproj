@@ -22,4 +22,11 @@
     <Compile Include="../Shared/RuntimeJwtSecret.cs" Link="RuntimeJwtSecret.cs" />
     <Compile Include="../Shared/InternalServiceTransport.cs" Link="InternalServiceTransport.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/ServiceTelemetry.cs" Link="Observability/ServiceTelemetry.cs" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.19.1" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.19.1" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.19.0" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Http" Version="1.19.0" />
+  </ItemGroup>
 </Project>

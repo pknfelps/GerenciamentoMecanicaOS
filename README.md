@@ -311,10 +311,16 @@ A revalidação da solução completa com Docker/PostgreSQL 16.15 e SQS local, s
 | Evidência da versão entregue | Estado |
 | --- | --- |
 | Release/tag/commit integrado | Pendente da publicação da entrega. |
-| Cobertura/resultado de testes preservados | Suíte local completa aprovada: OS 121/85,82%; Compositor 55/94,57%. Falta preservar os relatórios vinculados à release entregue. |
+| Cobertura/resultado de testes preservados | Suíte local completa aprovada na REQ-10-02: OS 132/87,19%; Compositor 65/94,94%. Falta preservar os relatórios vinculados à release entregue. |
 | OpenAPI de OS e do Compositor | Gerados localmente; a revisão da entrega deve preservar ambos e seus hashes. |
 | Deploy de OS e do Compositor | Pendente de vínculos por workload: digest, ambiente, SHA integrado/testado, execução/tentativa e rollout. Cada deploy gera seu próprio `service-deploy.json`. |
 | Integração SQS/ambiente | Consumo/publicação, compensação e notificação operacional aprovados nas suítes locais com manifesto/CA. Aceites reais de Gateway, IAM e ciclo do ambiente permanecem em Hom. |
 | Postman/Swagger central | Pendentes das REQ-11-09/REQ-11-10. |
 
 O [modelo e checklist comuns](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/89ac6be7aa8e2ab5b0879ac2eb2869c9be5e7532/docs/documentacao/README.md) orienta a revisão. Links de Infraestrutura fixam o commit local conferido e dependem da publicação dessa revisão no GitHub. A tarefa documental permanece em revisão enquanto faltar a evidência da versão entregue.
+
+## Instrumentação dos fluxos HTTP
+
+Verificação local atual da REQ-10-02: **132 testes de OS e 65 do Compositor aprovados, zero falhos/ignorados; coberturas 87,19% e 94,94%, respectivamente**.
+
+O [guia de observabilidade](docs/observabilidade.md) descreve identidade, configuração OTLP, propagação W3C, sanitização, testes completos e o aceite integrado da próxima subida de Hom. [Evidência da REQ-10-02](docs/evidencias/req-10-02.md).

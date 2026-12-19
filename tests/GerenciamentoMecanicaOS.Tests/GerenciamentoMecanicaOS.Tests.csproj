@@ -19,4 +19,10 @@
     <None Include="../../sql/GrantApplicationAccess.sql" Link="GrantApplicationAccess.sql" CopyToOutputDirectory="PreserveNewest" />
     <Using Include="NUnit.Framework" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/ServiceTelemetryTests.cs" Link="Observability/ServiceTelemetryTests.cs" />
+  </ItemGroup>
+  <PropertyGroup>
+    <DefineConstants>$(DefineConstants);POSTGRES_TELEMETRY</DefineConstants>
+  </PropertyGroup>
 </Project>

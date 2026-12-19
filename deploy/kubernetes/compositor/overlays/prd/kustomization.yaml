@@ -19,3 +19,4 @@ configMapGenerator:
       - Runtime__JwtSecretId=/mecanica/prd/base/jwt
       - Jwt__Issuer=mecanica-prd-auth
       - Jwt__Audience=mecanica-prd-api
+      - Runtime__Environment=prd

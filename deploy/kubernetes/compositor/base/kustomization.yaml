@@ -21,3 +21,6 @@ configMapGenerator:
       - ReadServices__ServiceAccountTokens__CatalogStock=/var/run/secrets/mecanica/read/catalogo-estoque
       - ReadServices__Payment=https://pagamento.pagamento.svc.cluster.local:8443
       - ReadServices__ServiceAccountTokens__Payment=/var/run/secrets/mecanica/read/pagamento
+      - Telemetry__Enabled=true
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector.observability.svc.cluster.local:4318
+      - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
