@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using GerenciamentoMecanica.Observability;
 using System.Diagnostics.Metrics;
 using GerenciamentoMecanicaOS.Domain;
 

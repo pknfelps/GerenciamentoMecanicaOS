@@ -1,0 +1,744 @@
+{
+  "task": "REQ-10-07",
+  "owner": "OS",
+  "recorded_at": "2026-12-20T17:10:06.941534+00:00",
+  "scope": "Local; no real AWS/New Relic ingestion or deploy acceptance.",
+  "status": "Completed locally; email activation configured and authorized only for Hom; no deployment.",
+  "branch": "feature/req-10-sinais-falha-retentativa-compensacao",
+  "base_head": "fa982a3017fbcfc20cf1089cf0fd124f747085bd",
+  "runs": {
+    "gerenciamentomecanicaos.compositor.tests.dll": {
+      "trx": "artifacts/req-10-07/accepted-full/felip_DESKTOP-MPSPDMS_2026-12-19_20_34_26_net10.0.trx",
+      "counters": {
+        "total": "65",
+        "executed": "65",
+        "passed": "65",
+        "failed": "0",
+        "error": "0",
+        "timeout": "0",
+        "aborted": "0",
+        "inconclusive": "0",
+        "passedButRunAborted": "0",
+        "notRunnable": "0",
+        "notExecuted": "0",
+        "disconnected": "0",
+        "warning": "0",
+        "completed": "0",
+        "inProgress": "0",
+        "pending": "0"
+      },
+      "sha256": "ba0234cf4bab0ee3bd35f5b0ab3ac1a2cf07a7b13566ff34ca38d4d9ba058122"
+    },
+    "gerenciamentomecanicaos.tests.dll": {
+      "trx": "artifacts/req-10-07/accepted-full/felip_DESKTOP-MPSPDMS_2026-12-19_20_34_26_net10.0[1].trx",
+      "counters": {
+        "total": "159",
+        "executed": "159",
+        "passed": "159",
+        "failed": "0",
+        "error": "0",
+        "timeout": "0",
+        "aborted": "0",
+        "inconclusive": "0",
+        "passedButRunAborted": "0",
+        "notRunnable": "0",
+        "notExecuted": "0",
+        "disconnected": "0",
+        "warning": "0",
+        "completed": "0",
+        "inProgress": "0",
+        "pending": "0"
+      },
+      "sha256": "92ab1a2ae28c507ed2056b994c4030df884005b4916801c25bf7bfd9aae2c91c"
+    }
+  },
+  "coverage": {
+    "accepted-coverage.cobertura.xml": {
+      "lines-covered": "1617",
+      "lines-valid": "1828",
+      "line-rate": "0.8845733041575492"
+    },
+    "compositor-coverage.cobertura.xml": {
+      "lines-covered": "703",
+      "lines-valid": "802",
+      "line-rate": "0.8765586034912718"
+    }
+  },
+  "verified_sources_sha256": {
+    "src/GerenciamentoMecanicaOS.Compositor/GerenciamentoMecanicaOS.Compositor.csproj": "b8d422e58b4744740999eebd65f6d9964adddb660440bd64ca64c9b09d0d0e92",
+    "src/GerenciamentoMecanicaOS/GerenciamentoMecanicaOS.csproj": "687e820b88c0eec0b7e28288c986c0bf809bf1e475311dac3a2f17dd45b07f99",
+    "src/GerenciamentoMecanicaOS/Infrastructure/Messaging/OutboxPublisher.cs": "a3579eaf821e5e37672f9ad9ad8c9a41e438d711d55fb2da81047476b1849f0a",
+    "src/GerenciamentoMecanicaOS/Infrastructure/Observability/OrderBusinessTelemetry.cs": "b35161f939e952fdaf04c469cd1a2088e961102b1b115d39a8ba9813e0c7edd9",
+    "src/GerenciamentoMecanicaOS/Infrastructure/OrderProblemMiddleware.cs": "7f548fcd31be0f4e391df72282d4a20266837309d2c0719ce4e572db898f175c",
+    "src/GerenciamentoMecanicaOS/Infrastructure/PostgreSqlOrderStore.cs": "f3bcd0d7d3f0eba0f61d07520b30530d2a3d7944a36f99b0c5aca8d5f4fb4402",
+    "src/Shared/OperationSignals.cs": "5e24b022a169578b7facc6010600bf68ae01d0a6d65eebe1a0ae742bf507eefc",
+    "src/Shared/ServiceTelemetry.cs": "c6bf088cc67043265d036fa2dd12bfcc389486f535b69286eca9160ca1e4331e",
+    "tests/GerenciamentoMecanicaOS.Tests/OperationSignalContractTests.cs": "965b2272f7494bc516cf185f8e5e6efef75633366f5710aa916fe746e1ffb28b",
+    "tests/GerenciamentoMecanicaOS.Tests/OperationSignalExportTests.cs": "6f34f082f14069af431a57ece43c871f716bf1168d659fc522111a386acb42bc",
+    "tests/GerenciamentoMecanicaOS.Tests/OrdersFlowTests.cs": "9085fa1c8d52a182e69661e69336de27d0163a958301c622693ea340d7ea445c",
+    "tests/GerenciamentoMecanicaOS.Tests/OutboxPublisherTests.cs": "5272a9339e15c4fbc20048ef2fa0a3839094d6331de70d5dd30da13273feefd0",
+    "tests/GerenciamentoMecanicaOS.Tests/OutboxSignalTests.cs": "7975f40fbd2af67adf9cf4c143538867b7fb7c6d22d647d7ec8728491df96105",
+    "tests/GerenciamentoMecanicaOS.Tests/QuoteCompensationFlowTests.cs": "5ad34214ade8c0d737ad937e6bdb480287b4b05d9a141e0317023693f9dba595",
+    "tests/GerenciamentoMecanicaOS.Tests/SignalRecording.cs": "0351722951e6e69a1d98bc762da9a9728678e8e056a46bddc4a87f504a1bfb53"
+  },
+  "captures": [
+    {
+      "scenario": "business-refusal",
+      "metrics": [
+        {
+          "Name": "mecanica.operations.events",
+          "Value": 1,
+          "Tags": {
+            "operation": "order.transition",
+            "outcome": "business_rejected",
+            "operational_state": "none"
+          }
+        }
+      ],
+      "spans": [
+        {
+          "trace_id": "423659b39b1c2ae9bfa673ec47d3948d",
+          "span_id": "c8a32ba36003bbc5",
+          "status": "Ok",
+          "tags": {
+            "operation": "order.transition",
+            "outcome": "business_rejected",
+            "operational_state": "none",
+            "order_id": "889a06b5-4c52-408a-9bdf-d6d3d530b835"
+          }
+        }
+      ],
+      "aggregated_metrics": [
+        {
+          "metric": "mecanica.operations.events",
+          "operation": "order.transition",
+          "outcome": "business_rejected",
+          "operational_state": "none",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "scenario": "order-business-ReservationReleased",
+      "metrics": [
+        {
+          "Name": "mecanica.operations.events",
+          "Value": 1,
+          "Tags": {
+            "operation": "order.transition",
+            "outcome": "business_rejected",
+            "operational_state": "none"
+          }
+        }
+      ],
+      "spans": [
+        {
+          "trace_id": "cbf0d889b7c8e3ac7b9045fbb135afdd",
+          "span_id": "e07758661985b161",
+          "status": "Ok",
+          "tags": {
+            "operation": "order.transition",
+            "outcome": "business_rejected",
+            "operational_state": "none",
+            "order_id": "769dae7d-7185-41d2-bcdf-f317f3ddb6bd",
+            "message_id": "bb716bdb-c97e-4535-935c-d9ab1b5f2ba6",
+            "operation_id": "48427ace-bf5a-4f46-aeaf-fad98e00ad13",
+            "quote_version": 1
+          }
+        }
+      ],
+      "aggregated_metrics": [
+        {
+          "metric": "mecanica.operations.events",
+          "operation": "order.transition",
+          "outcome": "business_rejected",
+          "operational_state": "none",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "scenario": "order-business-ReservationReopened",
+      "metrics": [],
+      "spans": [],
+      "aggregated_metrics": []
+    },
+    {
+      "scenario": "order-compensation-replayed-ABSENT",
+      "metrics": [
+        {
+          "Name": "mecanica.operations.events",
+          "Value": 1,
+          "Tags": {
+            "operation": "order.transition",
+            "outcome": "compensated",
+            "operational_state": "none"
+          }
+        }
+      ],
+      "spans": [
+        {
+          "trace_id": "88134ec12554b010dc0bb4e931381b76",
+          "span_id": "41ebb5484bb6ab22",
+          "status": "Ok",
+          "tags": {
+            "operation": "order.transition",
+            "outcome": "compensated",
+            "operational_state": "none",
+            "order_id": "a68900fd-0b3f-46ea-85e3-c9d9eb5cfaf4",
+            "message_id": "e889780c-6965-4e77-8a8e-1ee8c9564364",
+            "operation_id": "0d4a7d84-f30d-4767-8fec-f62abd94734d",
+            "quote_version": 1
+          }
+        }
+      ],
+      "aggregated_metrics": [
+        {
+          "metric": "mecanica.operations.events",
+          "operation": "order.transition",
+          "outcome": "compensated",
+          "operational_state": "none",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "scenario": "order-compensation-replayed-REOPENED",
+      "metrics": [
+        {
+          "Name": "mecanica.operations.events",
+          "Value": 1,
+          "Tags": {
+            "operation": "order.transition",
+            "outcome": "compensated",
+            "operational_state": "none"
+          }
+        }
+      ],
+      "spans": [
+        {
+          "trace_id": "fde355b63870da745d4f60ca4567c954",
+          "span_id": "11b39c01f8ac7251",
+          "status": "Ok",
+          "tags": {
+            "operation": "order.transition",
+            "outcome": "compensated",
+            "operational_state": "none",
+            "order_id": "c753c762-3461-4c35-986c-63a19e51afc3",
+            "message_id": "15820a41-98d5-437f-9ebe-5d4deb5365b6",
+            "operation_id": "69e737d9-6d0c-466a-b7dd-cd9ed2f3146e",
+            "quote_version": 1
+          }
+        }
+      ],
+      "aggregated_metrics": [
+        {
+          "metric": "mecanica.operations.events",
+          "operation": "order.transition",
+          "outcome": "compensated",
+          "operational_state": "none",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "scenario": "outbox-exhausted-once",
+      "metrics": [
+        {
+          "Name": "mecanica.operations.events",
+          "Value": 1,
+          "Tags": {
+            "operation": "outbox.publish",
+            "outcome": "retry_scheduled",
+            "operational_state": "PENDING"
+          }
+        },
+        {
+          "Name": "mecanica.operations.technical_failures",
+          "Value": 1,
+          "Tags": {
+            "operation": "outbox.publish",
+            "outcome": "retry_scheduled",
+            "operational_state": "PENDING"
+          }
+        },
+        {
+          "Name": "mecanica.operations.events",
+          "Value": 1,
+          "Tags": {
+            "operation": "outbox.publish",
+            "outcome": "retry_scheduled",
+            "operational_state": "PENDING"
+          }
+        },
+        {
+          "Name": "mecanica.operations.technical_failures",
+          "Value": 1,
+          "Tags": {
+            "operation": "outbox.publish",
+            "outcome": "retry_scheduled",
+            "operational_state": "PENDING"
+          }
+        },
+        {
+          "Name": "mecanica.operations.events",
+          "Value": 1,
+          "Tags": {
+            "operation": "outbox.publish",
+            "outcome": "retry_scheduled",
+            "operational_state": "PENDING"
+          }
+        },
+        {
+          "Name": "mecanica.operations.technical_failures",
+          "Value": 1,
+          "Tags": {
+            "operation": "outbox.publish",
+            "outcome": "retry_scheduled",
+            "operational_state": "PENDING"
+          }
+        },
+        {
+          "Name": "mecanica.operations.events",
+          "Value": 1,
+          "Tags": {
+            "operation": "outbox.publish",
+            "outcome": "retry_scheduled",
+            "operational_state": "PENDING"
+          }
+        },
+        {
+          "Name": "mecanica.operations.technical_failures",
+          "Value": 1,
+          "Tags": {
+            "operation": "outbox.publish",
+            "outcome": "retry_scheduled",
+            "operational_state": "PENDING"
+          }
+        },
+        {
+          "Name": "mecanica.operations.events",
+          "Value": 1,
+          "Tags": {
+            "operation": "outbox.publish",
+            "outcome": "failed",
+            "operational_state": "FAILED"
+          }
+        },
+        {
+          "Name": "mecanica.operations.technical_failures",
+          "Value": 1,
+          "Tags": {
+            "operation": "outbox.publish",
+            "outcome": "failed",
+            "operational_state": "FAILED"
+          }
+        },
+        {
+          "Name": "mecanica.operations.terminal_failures",
+          "Value": 1,
+          "Tags": {
+            "operation": "outbox.publish",
+            "outcome": "failed",
+            "operational_state": "FAILED"
+          }
+        }
+      ],
+      "spans": [
+        {
+          "trace_id": "e07e5fae8b56face4b5999159dd1d0ee",
+          "span_id": "d884801ac624f307",
+          "status": "Error",
+          "tags": {
+            "operation": "outbox.publish",
+            "outcome": "retry_scheduled",
+            "operational_state": "PENDING",
+            "attempt": 1,
+            "order_id": "091a8c0d-5699-494d-a58f-31f7742583f2",
+            "message_id": "4d9f3d50-01f3-46ee-b7ac-0787ee7762b6"
+          }
+        },
+        {
+          "trace_id": "d10d5c2e64b6132368c34f5514a6f1f1",
+          "span_id": "7f588a74befbd9fa",
+          "status": "Error",
+          "tags": {
+            "operation": "outbox.publish",
+            "outcome": "retry_scheduled",
+            "operational_state": "PENDING",
+            "attempt": 2,
+            "order_id": "091a8c0d-5699-494d-a58f-31f7742583f2",
+            "message_id": "4d9f3d50-01f3-46ee-b7ac-0787ee7762b6"
+          }
+        },
+        {
+          "trace_id": "2a2e38218db0a4b04979fc9733431dbf",
+          "span_id": "1ecd1633f6a5be0e",
+          "status": "Error",
+          "tags": {
+            "operation": "outbox.publish",
+            "outcome": "retry_scheduled",
+            "operational_state": "PENDING",
+            "attempt": 3,
+            "order_id": "091a8c0d-5699-494d-a58f-31f7742583f2",
+            "message_id": "4d9f3d50-01f3-46ee-b7ac-0787ee7762b6"
+          }
+        },
+        {
+          "trace_id": "aea22ef46fa0cb4c61aec588fe4ceeba",
+          "span_id": "8ffbc1feb531ae0a",
+          "status": "Error",
+          "tags": {
+            "operation": "outbox.publish",
+            "outcome": "retry_scheduled",
+            "operational_state": "PENDING",
+            "attempt": 4,
+            "order_id": "091a8c0d-5699-494d-a58f-31f7742583f2",
+            "message_id": "4d9f3d50-01f3-46ee-b7ac-0787ee7762b6"
+          }
+        },
+        {
+          "trace_id": "be2bffb92aa90d08b43ec1947e74aeb5",
+          "span_id": "6b9060c38430bf9f",
+          "status": "Error",
+          "tags": {
+            "operation": "outbox.publish",
+            "outcome": "failed",
+            "operational_state": "FAILED",
+            "attempt": 5,
+            "order_id": "091a8c0d-5699-494d-a58f-31f7742583f2",
+            "message_id": "4d9f3d50-01f3-46ee-b7ac-0787ee7762b6"
+          }
+        }
+      ],
+      "aggregated_metrics": [
+        {
+          "metric": "mecanica.operations.events",
+          "operation": "outbox.publish",
+          "outcome": "failed",
+          "operational_state": "FAILED",
+          "value": 1
+        },
+        {
+          "metric": "mecanica.operations.events",
+          "operation": "outbox.publish",
+          "outcome": "retry_scheduled",
+          "operational_state": "PENDING",
+          "value": 4
+        },
+        {
+          "metric": "mecanica.operations.technical_failures",
+          "operation": "outbox.publish",
+          "outcome": "failed",
+          "operational_state": "FAILED",
+          "value": 1
+        },
+        {
+          "metric": "mecanica.operations.technical_failures",
+          "operation": "outbox.publish",
+          "outcome": "retry_scheduled",
+          "operational_state": "PENDING",
+          "value": 4
+        },
+        {
+          "metric": "mecanica.operations.terminal_failures",
+          "operation": "outbox.publish",
+          "outcome": "failed",
+          "operational_state": "FAILED",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "scenario": "outbox-transient-recovered",
+      "metrics": [
+        {
+          "Name": "mecanica.operations.events",
+          "Value": 1,
+          "Tags": {
+            "operation": "outbox.publish",
+            "outcome": "retry_scheduled",
+            "operational_state": "PENDING"
+          }
+        },
+        {
+          "Name": "mecanica.operations.technical_failures",
+          "Value": 1,
+          "Tags": {
+            "operation": "outbox.publish",
+            "outcome": "retry_scheduled",
+            "operational_state": "PENDING"
+          }
+        },
+        {
+          "Name": "mecanica.operations.events",
+          "Value": 1,
+          "Tags": {
+            "operation": "outbox.publish",
+            "outcome": "recovered",
+            "operational_state": "PUBLISHED"
+          }
+        }
+      ],
+      "spans": [
+        {
+          "trace_id": "16ba8321fe2cf00c637738783b36fff6",
+          "span_id": "af28d8dc45bcda1e",
+          "status": "Error",
+          "tags": {
+            "operation": "outbox.publish",
+            "outcome": "retry_scheduled",
+            "operational_state": "PENDING",
+            "attempt": 1,
+            "order_id": "1d25ed87-5e1a-4632-9321-b600eb9ca15c",
+            "message_id": "749533ea-cd2b-4a12-a855-b13d990de29a"
+          }
+        },
+        {
+          "trace_id": "9506cd6017806208d124b0a3f2c32584",
+          "span_id": "fcf20f9ffc7b9062",
+          "status": "Ok",
+          "tags": {
+            "operation": "outbox.publish",
+            "outcome": "recovered",
+            "operational_state": "PUBLISHED",
+            "attempt": 2,
+            "order_id": "1d25ed87-5e1a-4632-9321-b600eb9ca15c",
+            "message_id": "749533ea-cd2b-4a12-a855-b13d990de29a"
+          }
+        }
+      ],
+      "aggregated_metrics": [
+        {
+          "metric": "mecanica.operations.events",
+          "operation": "outbox.publish",
+          "outcome": "recovered",
+          "operational_state": "PUBLISHED",
+          "value": 1
+        },
+        {
+          "metric": "mecanica.operations.events",
+          "operation": "outbox.publish",
+          "outcome": "retry_scheduled",
+          "operational_state": "PENDING",
+          "value": 1
+        },
+        {
+          "metric": "mecanica.operations.technical_failures",
+          "operation": "outbox.publish",
+          "outcome": "retry_scheduled",
+          "operational_state": "PENDING",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "scenario": "sanitized-terminal-contract",
+      "metrics": [
+        {
+          "Name": "mecanica.operations.events",
+          "Value": 1,
+          "Tags": {
+            "operation": "webhook.process",
+            "outcome": "failed",
+            "operational_state": "FAILED"
+          }
+        },
+        {
+          "Name": "mecanica.operations.technical_failures",
+          "Value": 1,
+          "Tags": {
+            "operation": "webhook.process",
+            "outcome": "failed",
+            "operational_state": "FAILED"
+          }
+        },
+        {
+          "Name": "mecanica.operations.terminal_failures",
+          "Value": 1,
+          "Tags": {
+            "operation": "webhook.process",
+            "outcome": "failed",
+            "operational_state": "FAILED"
+          }
+        }
+      ],
+      "spans": [
+        {
+          "trace_id": "141e21c7147fc2b731d34a62f08c4088",
+          "span_id": "3373b716306f7225",
+          "status": "Error",
+          "tags": {
+            "operation": "webhook.process",
+            "outcome": "failed",
+            "operational_state": "FAILED",
+            "attempt": 5,
+            "order_id": "e4175951-8c03-49ed-ac98-1be684b0c165",
+            "message_id": "1332b7ed-32cc-4239-b058-f49618c704c3",
+            "operation_id": "e2524d7e-5f9d-4d17-bdea-93805b3a9dd7",
+            "quote_version": 2,
+            "charge_id": "4c9f60a9-bdf5-4c5f-878f-17bffe4a9ab1"
+          }
+        }
+      ],
+      "aggregated_metrics": [
+        {
+          "metric": "mecanica.operations.events",
+          "operation": "webhook.process",
+          "outcome": "failed",
+          "operational_state": "FAILED",
+          "value": 1
+        },
+        {
+          "metric": "mecanica.operations.technical_failures",
+          "operation": "webhook.process",
+          "outcome": "failed",
+          "operational_state": "FAILED",
+          "value": 1
+        },
+        {
+          "metric": "mecanica.operations.terminal_failures",
+          "operation": "webhook.process",
+          "outcome": "failed",
+          "operational_state": "FAILED",
+          "value": 1
+        }
+      ]
+    }
+  ],
+  "logs": [
+    {
+      "operation": "order.transition",
+      "outcome": "business_rejected",
+      "operational_state": "none",
+      "order_id": "769dae7d-7185-41d2-bcdf-f317f3ddb6bd",
+      "message_id": "bb716bdb-c97e-4535-935c-d9ab1b5f2ba6",
+      "operation_id": "48427ace-bf5a-4f46-aeaf-fad98e00ad13",
+      "quote_version": 1,
+      "service.name": "mecanica-os",
+      "deployment.environment.name": "local",
+      "event_id": 2070,
+      "severity": "Information",
+      "message": "Evento tecnico registrado.",
+      "timestamp": "2026-12-19T23:34:36.7802888+00:00",
+      "trace_id": "cbf0d889b7c8e3ac7b9045fbb135afdd",
+      "span_id": "e07758661985b161"
+    },
+    {
+      "operation": "order.transition",
+      "outcome": "business_rejected",
+      "operational_state": "none",
+      "order_id": "32d63ebf-a327-4e21-a0d7-1a5778a69751",
+      "operation_id": "c00a546a-275e-4f87-a8f7-d177742c7d92",
+      "quote_version": 2,
+      "service.name": "mecanica-os",
+      "deployment.environment.name": "local",
+      "event_id": 2070,
+      "severity": "Information",
+      "message": "Evento tecnico registrado.",
+      "timestamp": "2026-12-19T23:35:30.4143998+00:00"
+    },
+    {
+      "operation": "order.transition",
+      "outcome": "business_rejected",
+      "operational_state": "none",
+      "order_id": "8fef6801-bf86-455d-9d1d-68180cb97e1a",
+      "message_id": "b220c694-7cfe-40bc-8e3a-773501673e1e",
+      "operation_id": "9c79047e-46ca-4350-99af-74a2c9dc934e",
+      "quote_version": 2,
+      "service.name": "mecanica-os",
+      "deployment.environment.name": "local",
+      "event_id": 2070,
+      "severity": "Information",
+      "message": "Evento tecnico registrado.",
+      "timestamp": "2026-12-19T23:35:29.3386349+00:00"
+    },
+    {
+      "operation": "outbox.publish",
+      "outcome": "failed",
+      "operational_state": "FAILED",
+      "attempt": 5,
+      "order_id": "7735ee2d-e48e-46ea-9b1f-90747f7b52b7",
+      "message_id": "aab9066a-a9ad-44de-a42e-fcd7ff4d90bb",
+      "service.name": "mecanica-os",
+      "deployment.environment.name": "hom",
+      "event_id": 2070,
+      "severity": "Warning",
+      "message": "Evento tecnico registrado.",
+      "timestamp": "2026-12-19T23:34:26.8214891+00:00",
+      "trace_id": "945ff209d493b9fe0651730fa877f6e7",
+      "span_id": "39a2a2db69a0a109"
+    },
+    {
+      "operation": "order.transition",
+      "outcome": "compensated",
+      "operational_state": "none",
+      "order_id": "375f4f90-fac5-48d9-ac3d-ac46eeccff53",
+      "message_id": "0e375967-1d97-462e-95b2-2401322cad00",
+      "operation_id": "e82c5a10-3020-4e14-8605-16a5d2abe5a1",
+      "quote_version": 1,
+      "service.name": "mecanica-os",
+      "deployment.environment.name": "local",
+      "event_id": 2070,
+      "severity": "Information",
+      "message": "Evento tecnico registrado.",
+      "timestamp": "2026-12-19T23:34:43.4874167+00:00"
+    },
+    {
+      "operation": "order.transition",
+      "outcome": "compensated",
+      "operational_state": "none",
+      "order_id": "c753c762-3461-4c35-986c-63a19e51afc3",
+      "message_id": "15820a41-98d5-437f-9ebe-5d4deb5365b6",
+      "operation_id": "69e737d9-6d0c-466a-b7dd-cd9ed2f3146e",
+      "quote_version": 1,
+      "service.name": "mecanica-os",
+      "deployment.environment.name": "local",
+      "event_id": 2070,
+      "severity": "Information",
+      "message": "Evento tecnico registrado.",
+      "timestamp": "2026-12-19T23:34:54.3855815+00:00",
+      "trace_id": "fde355b63870da745d4f60ca4567c954",
+      "span_id": "11b39c01f8ac7251"
+    },
+    {
+      "operation": "order.transition",
+      "outcome": "compensated",
+      "operational_state": "none",
+      "order_id": "a68900fd-0b3f-46ea-85e3-c9d9eb5cfaf4",
+      "message_id": "e889780c-6965-4e77-8a8e-1ee8c9564364",
+      "operation_id": "0d4a7d84-f30d-4767-8fec-f62abd94734d",
+      "quote_version": 1,
+      "service.name": "mecanica-os",
+      "deployment.environment.name": "local",
+      "event_id": 2070,
+      "severity": "Information",
+      "message": "Evento tecnico registrado.",
+      "timestamp": "2026-12-19T23:35:06.4065161+00:00",
+      "trace_id": "88134ec12554b010dc0bb4e931381b76",
+      "span_id": "41ebb5484bb6ab22"
+    }
+  ],
+  "deployment_pending": [
+    "Real Hom deployment and New Relic ingestion acceptance remain separate tasks"
+  ],
+  "configuration_validation": {
+    "environment": "hom only",
+    "serverless_python_tests": 8,
+    "bootstrap_mock_plan_tests": 10,
+    "infrastructure_operation_tests": 74,
+    "sam_lint": [
+      "auth",
+      "email"
+    ],
+    "workflow_lint": "actionlint 1.7.12, local only",
+    "scope": "No deploy, no Terraform apply, no PR, no CI execution"
+  },
+  "limits": [
+    "No claim of exactly-once telemetry",
+    "No case identifiers or exemplars in metrics",
+    "Consumer W3C parent/link instrumentation remains REQ-10-04",
+    "Dashboards and alerts remain REQ-10-09/10",
+    "Native SQS/DLQ collection remains REQ-10-08"
+  ]
+}

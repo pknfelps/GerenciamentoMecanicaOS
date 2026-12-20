@@ -79,3 +79,8 @@ Para repetir a verificação, iniciar Docker e preparar o perfil SQS local de In
 ## Transições e durações de OS — REQ-10-05
 
 O [guia de etapas](observabilidade-etapas.md) descreve os marcos distribuídos, emissão somente após commit, dimensões fechadas, logs/spans técnicos, falha de observação sem alterar o resultado confirmado e consultas SQL/NRQL. A [evidência local](evidencias/req-10-05.md) registra os testes completos e suas capturas. O estoque atual por estado vem de orders; o contador de transições mede entradas durante a janela, sem representar esse estoque.
+
+
+## Extensão REQ-10-07
+
+O meter `Mecanica.Operations` e o evento de log 2070 observam resultados operacionais após as confirmações persistentes. O sanitizador preserva operação, resultado, estado e tentativa validados, além dos identificadores técnicos conhecidos. [Contrato e limites](observabilidade-falhas.md).

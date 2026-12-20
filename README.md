@@ -328,3 +328,8 @@ O [guia de observabilidade](docs/observabilidade.md) descreve identidade, config
 A REQ-10-03 persiste o contexto W3C junto da outbox e o publica como atributo SQS, preservando-o nas retentativas e na retomada. Cada tentativa tem seu próprio span: [contrato e reprodução](docs/observabilidade.md#contexto-durável-e-publicação-sqs--req-10-03) e [resultados completos/capturas locais](docs/evidencias/req-10-03.md). Consumo/e-mail seguem na REQ-10-04 e o aceite integrado permanece na próxima subida de Hom.
 
 A REQ-10-05 observa cada transição confirmada da OS, reaproveitando os histogramas de diagnóstico, execução e espera de entrega com os marcos distribuídos. [Contrato, consultas e reprodução](docs/observabilidade-etapas.md) · [Testes completos e evidências](docs/evidencias/req-10-05.md). As métricas usam dimensões agregáveis; IDs técnicos permanecem em logs/traces.
+
+
+### Sinais de falha, retentativa e compensação
+
+A REQ-10-07 acrescenta resultados operacionais com dimensões fechadas e correlação em logs/traces. Consulte o [contrato dos sinais](docs/observabilidade-falhas.md) e as [evidências locais](docs/evidencias/req-10-07.md). O Collector de e-mail está configurado somente para Hom, conforme autorização do usuário; Prd permanece sem a nova ativação e permissões. Ingestão real continua dependente da próxima subida de Hom, sem deploy nesta tarefa.

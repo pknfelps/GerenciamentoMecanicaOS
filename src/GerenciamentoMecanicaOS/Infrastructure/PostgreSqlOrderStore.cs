@@ -234,6 +234,10 @@ public sealed partial class PostgreSqlOrderStore(NpgsqlDataSource dataSource, Ti
                 transition.Change.NewStatus.ToString(), transition.Change.Reason, OrderBusinessTelemetry.Stage(transition.Change.NewStatus),
                 OrderBusinessTelemetry.Outcome(transition.Change.Reason), transition.OccurredAt, transition.QuoteVersion,
                 transition.OperationId, transition.MessageId, transition.Change.ChargeId);
+        if (transition.Change.Reason is "BudgetRejected" or "ReservationCompensated")
+            OperationSignals.Record("order.transition", transition.Change.Reason == "BudgetRejected" ? "business_rejected" : "compensated",
+                orderId: transition.OrderId, messageId: transition.MessageId, operationId: transition.OperationId,
+                quoteVersion: transition.QuoteVersion, chargeId: transition.Change.ChargeId, logger: logger);
             telemetry?.RecordCommitted(transition);
             if (telemetry?.NeedsDuration(transition) != true) return;
 

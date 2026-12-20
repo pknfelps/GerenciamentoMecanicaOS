@@ -68,7 +68,7 @@ internal static class ServiceTelemetry
                 .AddProcessor(new SafeTraceProcessor())
                 .AddOtlpExporter(options => Configure(options, settings, "traces")))
             .WithMetrics(metrics => metrics
-                .AddMeter("Microsoft.AspNetCore.Hosting", "System.Runtime", "Npgsql", "Mecanica.Integrations", "Mecanica.Orders")
+                .AddMeter("Microsoft.AspNetCore.Hosting", "System.Runtime", "Npgsql", "Mecanica.Operations", "Mecanica.Integrations", "Mecanica.Orders")
                 .AddView("http.*", new MetricStreamConfiguration
                 {
                     TagKeys = ["http.request.method", "http.route", "http.response.status_code", "network.protocol.version", "error.type"]
@@ -76,6 +76,7 @@ internal static class ServiceTelemetry
                 .AddView("db.*", new MetricStreamConfiguration { TagKeys = ["db.system.name", "db.operation.name", "error.type"] })
                 .AddView("mecanica.integrations.*", new MetricStreamConfiguration { TagKeys = ["integration", "operation", "purpose", "outcome"] })
                 .AddView(OrderMetricView)
+                .AddView("mecanica.operations.*", new MetricStreamConfiguration { TagKeys = ["operation", "outcome", "operational_state"] })
                 .SetExemplarFilter(ExemplarFilterType.AlwaysOff)
                 .AddOtlpExporter((options, reader) =>
                 {
@@ -144,6 +145,10 @@ internal static class ServiceTelemetry
             if (key is "order_id" or "message_id" or "operation_id" or "charge_id" or "transition_id" &&
                 Guid.TryParse(pair.Value?.ToString(), out var id))
                 fields[key] = id.ToString();
+            else if (key == "operation" && OperationSignals.Operation(pair.Value as string)) fields[key] = pair.Value;
+            else if (key == "outcome" && OperationSignals.Outcome(pair.Value as string)) fields[key] = pair.Value;
+            else if (key == "operational_state" && OperationSignals.State(pair.Value as string)) fields[key] = pair.Value;
+            else if (key == "attempt" && pair.Value is int count && count > 0) fields[key] = count;
             else if (key is "quote_version" or "sequence" && int.TryParse(pair.Value?.ToString(), out var version) && version > 0)
                 fields[key] = version;
             else if (key is "previous_status" or "new_status" && pair.Value is string status && OrderStatuses.Contains(status))
@@ -246,6 +251,8 @@ internal sealed class SafeTraceProcessor : BaseProcessor<Activity>
     {
         var transition = activity.Source.Name == "Mecanica.Orders" && activity.Kind == ActivityKind.Internal;
         var transitionFields = transition ? ServiceTelemetry.LogFields(activity.TagObjects, null) : [];
+        var operational = activity.Source.Name == OperationSignals.MeterName && activity.Kind == ActivityKind.Internal;
+        var operationalFields = operational ? ServiceTelemetry.LogFields(activity.TagObjects, null) : [];
         var database = activity.Source.Name == "Npgsql";
         var method = ServiceTelemetry.Method(activity.GetTagItem("http.request.method") as string);
         var status = activity.GetTagItem("http.response.status_code");
@@ -262,6 +269,11 @@ internal sealed class SafeTraceProcessor : BaseProcessor<Activity>
         {
             activity.DisplayName = "order transition";
             foreach (var field in transitionFields) activity.SetTag(field.Key, field.Value);
+        }
+        else if (operational)
+        {
+            activity.DisplayName = "operation result";
+            foreach (var field in operationalFields) activity.SetTag(field.Key, field.Value);
         }
         else if (outbox)
         {

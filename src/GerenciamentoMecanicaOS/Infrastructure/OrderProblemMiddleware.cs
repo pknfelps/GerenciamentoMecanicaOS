@@ -1,4 +1,5 @@
 using GerenciamentoMecanicaOS.Domain;
+using GerenciamentoMecanica.Observability;
 using Microsoft.AspNetCore.Mvc;
 using Npgsql;
 
@@ -25,10 +26,12 @@ public sealed class OrderProblemMiddleware(RequestDelegate next, ILogger<OrderPr
                 OrderFailureKind.Timeout => 504,
                 _ => 500
             };
+            if (status >= 500) OperationSignals.Record("order.request", "technical_failure", logger: logger);
             await WriteAsync(context, status, failure.Message, failure.Code);
         }
         catch (NpgsqlException error) when (!context.Response.HasStarted)
         {
+            OperationSignals.Record("order.request", "technical_failure", logger: logger);
             logger.LogError("Falha no PostgreSQL de OS. ExceptionType: {ExceptionType}. RequestId: {RequestId}",
                 error.GetType().FullName, context.TraceIdentifier);
             await WriteAsync(context, 503, "Persistência de ordens temporariamente indisponível.", null);
@@ -40,6 +43,7 @@ public sealed class OrderProblemMiddleware(RequestDelegate next, ILogger<OrderPr
         }
         catch (Exception error) when (!context.Response.HasStarted)
         {
+            OperationSignals.Record("order.request", "technical_failure", logger: logger);
             logger.LogError("Falha durante o processamento da ordem. ExceptionType: {ExceptionType}. RequestId: {RequestId}",
                 error.GetType().FullName, context.TraceIdentifier);
             await WriteAsync(context, 500, "Ocorreu um erro inesperado ao processar a ordem.", null);

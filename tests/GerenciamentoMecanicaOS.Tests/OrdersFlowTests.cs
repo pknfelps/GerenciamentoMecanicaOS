@@ -1,3 +1,5 @@
+using GerenciamentoMecanica.Observability;
+using GerenciamentoMecanica.SignalTesting;
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Headers;
@@ -601,6 +603,7 @@ public partial class OrdersFlowTests
     public async Task ConfirmationWaitsForQuoteIssuedAndOnlyChangesTheMatchingLockedOrder(
         string messageType, string expectedStatus, string reason, bool reservationConfirmed)
     {
+        using var signals = new SignalRecording();
         await using var transport = await SagaInboxTransport.OpenAsync("os");
         using var inbox = new SqsInbox(transport.Client, new("local-os"),
             host.Services.GetRequiredService<IServiceScopeFactory>(), NullLogger<SqsInbox>.Instance);
@@ -654,6 +657,9 @@ public partial class OrdersFlowTests
         Assert.That(await database.ExecuteScalarAsync<long>(
             "SELECT count(*) FROM order_status_history WHERE order_id = @Id AND reason = @Reason",
             new { Id = id, Reason = reason }), Is.EqualTo(1));
+        Assert.That(signals.Count(OperationSignals.Events, "order.transition", "business_rejected"), Is.EqualTo(reason == "BudgetRejected" ? 1 : 0));
+        Assert.That(signals.Count(OperationSignals.TechnicalFailures, "order.transition"), Is.Zero);
+        signals.Evidence("order-business-" + messageType);
     }
 
     [Test, Category("AwsEmulator")]

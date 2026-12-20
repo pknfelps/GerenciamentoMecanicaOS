@@ -13,6 +13,7 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using Testcontainers.PostgreSql;
 
+using GerenciamentoMecanica.SignalTesting;
 namespace GerenciamentoMecanicaOS.Tests;
 
 [NonParallelizable]
@@ -80,6 +81,7 @@ public sealed partial class OutboxPublisherTests
     [Test]
     public async Task EmptyBrokerConfirmationRetriesFiveTimesAndCanResumeTheSameMessage()
     {
+        using var signals = new SignalRecording();
         await SeedAsync();
         using var sqs = new ControlledSqsClient();
         var publisher = Publisher(sqs);
@@ -100,6 +102,9 @@ public sealed partial class OutboxPublisherTests
             }
         }
 
+        Assert.That(signals.Count(OperationSignals.TerminalFailures, "outbox.publish"), Is.EqualTo(1));
+        Assert.That(signals.Count(OperationSignals.Events, "outbox.publish", "retry_scheduled"), Is.EqualTo(4));
+        signals.Evidence("outbox-exhausted-once");
         Assert.That(await OutboxPublisher.ResumeAsync(dataSource, messageId, clock, default), Is.True);
         var resumed = await ReadAsync();
         Assert.That((resumed.Status, resumed.Attempts, resumed.Error, resumed.Payload),
