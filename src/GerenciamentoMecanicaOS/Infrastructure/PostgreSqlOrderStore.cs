@@ -1,3 +1,5 @@
+using GerenciamentoMecanica.Observability;
+using GerenciamentoMecanicaOS.Infrastructure.Observability;
 using Dapper;
 using GerenciamentoMecanicaOS.Application;
 using GerenciamentoMecanicaOS.Domain;
@@ -7,7 +9,7 @@ using System.Text.Json;
 namespace GerenciamentoMecanicaOS.Infrastructure;
 
 public sealed partial class PostgreSqlOrderStore(NpgsqlDataSource dataSource, TimeProvider timeProvider,
-    ILogger<PostgreSqlOrderStore>? logger = null) : IOrderStore
+    ILogger<PostgreSqlOrderStore>? logger = null, OrderBusinessTelemetry? telemetry = null) : IOrderStore
 {
     private const string StateSql = """
         SELECT id, customer_id AS "CustomerId", vehicle_id AS "VehicleId", status,
@@ -30,9 +32,9 @@ public sealed partial class PostgreSqlOrderStore(NpgsqlDataSource dataSource, Ti
             """, Values(state), transaction, cancellationToken: cancellationToken));
         await SaveServicesAsync(connection, transaction, state.Id, order.Services, cancellationToken);
         await SaveMaterialsAsync(connection, transaction, state.Id, order.Materials, cancellationToken);
-        await SaveTransitionAsync(connection, transaction, order, null, null, cancellationToken);
+        var transition = await SaveTransitionAsync(connection, transaction, order, null, null, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        LogTransition(order, null, null);
+        await ObserveCommittedAsync(connection, transition);
     }
 
     public async Task<OrderState?> FindAsync(Guid orderId, CancellationToken cancellationToken)
@@ -102,12 +104,12 @@ public sealed partial class PostgreSqlOrderStore(NpgsqlDataSource dataSource, Ti
         if (order.Pending != pending)
             await SavePendingAsync(connection, transaction, orderId, order.Pending, cancellationToken);
         var operationId = order.State.LockOperationId ?? state.LockOperationId;
-        Guid? messageId = null;
+        CommittedOrderTransition? transition = null;
         if (order.Transition is not null)
-            messageId = await SaveTransitionAsync(connection, transaction, order, operationId, receivedMessageId, cancellationToken);
+            transition = await SaveTransitionAsync(connection, transaction, order, operationId, receivedMessageId, cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
-        LogTransition(order, operationId, messageId);
+        await ObserveCommittedAsync(connection, transition);
         return result;
     }
 
@@ -146,7 +148,7 @@ public sealed partial class PostgreSqlOrderStore(NpgsqlDataSource dataSource, Ti
                 """, new { Id = id, Payload = JsonSerializer.Serialize(pending, JsonOptions) }, transaction,
                 cancellationToken: cancellationToken));
 
-    private async Task<Guid?> SaveTransitionAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, WorkOrder order,
+    private async Task<CommittedOrderTransition> SaveTransitionAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, WorkOrder order,
         Guid? operationId, Guid? receivedMessageId, CancellationToken cancellationToken)
     {
         var transition = order.Transition ?? throw new InvalidOperationException("Transição ausente.");
@@ -154,13 +156,13 @@ public sealed partial class PostgreSqlOrderStore(NpgsqlDataSource dataSource, Ti
         var message = order.Message;
         var messageId = message is null ? receivedMessageId : Guid.NewGuid();
         var transitionId = Guid.NewGuid();
-        var at = await connection.QuerySingleAsync<DateTime>(new CommandDefinition("""
+        var stamp = await connection.QuerySingleAsync<TransitionStamp>(new CommandDefinition("""
             INSERT INTO order_status_history(id, order_id, sequence, previous_status, new_status, occurred_at, reason, charge_id,
                 quote_version, operation_id, message_id)
             SELECT @Id, @OrderId, COALESCE(MAX(sequence), 0) + 1, @PreviousStatus, @NewStatus,
                 GREATEST(@OccurredAt, MAX(occurred_at)), @Reason, @ChargeId, @QuoteVersion, @OperationId, @MessageId
             FROM order_status_history WHERE order_id = @OrderId
-            RETURNING occurred_at
+            RETURNING sequence AS "Sequence", occurred_at AS "OccurredAt"
             """, new
         {
             Id = transitionId,
@@ -175,13 +177,17 @@ public sealed partial class PostgreSqlOrderStore(NpgsqlDataSource dataSource, Ti
             MessageId = messageId
         }, transaction, cancellationToken: cancellationToken));
 
+        var at = stamp.OccurredAt;
+        var committed = new CommittedOrderTransition(transitionId, orderId, stamp.Sequence, transition, at,
+            QuoteVersion(order), operationId, messageId);
+
         // The intent contains owner IDs, never a replicated customer contact or financial projection.
         await connection.ExecuteAsync(new CommandDefinition("""
-            INSERT INTO order_outbox(message_id, order_id, message_type, created_at, payload)
-            VALUES (@MessageId, @OrderId, 'SendEmail', @CreatedAt, CAST(@Payload AS jsonb))
+            INSERT INTO order_outbox(message_id, order_id, message_type, created_at, trace_parent, payload)
+            VALUES (@MessageId, @OrderId, 'SendEmail', @CreatedAt, @TraceParent, CAST(@Payload AS jsonb))
             """, new
         {
-            MessageId = Guid.NewGuid(), OrderId = orderId, CreatedAt = at,
+            MessageId = Guid.NewGuid(), OrderId = orderId, CreatedAt = at, TraceParent = OutboxTelemetry.Capture(),
             Payload = JsonSerializer.Serialize(new
             {
                 customer_id = order.State.CustomerId, status = transition.NewStatus.ToString(),
@@ -190,7 +196,7 @@ public sealed partial class PostgreSqlOrderStore(NpgsqlDataSource dataSource, Ti
         }, transaction, cancellationToken: cancellationToken));
 
         if (message is null)
-            return messageId;
+            return committed;
 
         var fields = new Dictionary<string, object>
         {
@@ -205,24 +211,59 @@ public sealed partial class PostgreSqlOrderStore(NpgsqlDataSource dataSource, Ti
             fields["completed_at"] = at;
         }
         await connection.ExecuteAsync(new CommandDefinition("""
-            INSERT INTO order_outbox(message_id, order_id, message_type, created_at, payload)
-            VALUES (@MessageId, @OrderId, @MessageType, @CreatedAt, CAST(@Payload AS jsonb))
+            INSERT INTO order_outbox(message_id, order_id, message_type, created_at, trace_parent, payload)
+            VALUES (@MessageId, @OrderId, @MessageType, @CreatedAt, @TraceParent, CAST(@Payload AS jsonb))
             """, new
         {
-            MessageId = messageId, OrderId = orderId, message.MessageType, CreatedAt = at,
+            MessageId = messageId, OrderId = orderId, message.MessageType, CreatedAt = at, TraceParent = OutboxTelemetry.Capture(),
             Payload = JsonSerializer.Serialize(fields, JsonOptions)
         }, transaction, cancellationToken: cancellationToken));
-        return messageId;
+        return committed;
     }
 
-    private void LogTransition(WorkOrder order, Guid? operationId, Guid? messageId)
+    private async Task ObserveCommittedAsync(NpgsqlConnection connection, CommittedOrderTransition? transition)
     {
-        if (order.Transition is { } transition)
-            logger?.LogInformation(
-                "Transição confirmada na OS {order_id}, de {previous_status} para {new_status}, motivo {reason}, versão {quote_version}, operação {operation_id}, mensagem {message_id}, cobrança {charge_id}.",
-                order.State.Id, transition.PreviousStatus, transition.NewStatus, transition.Reason,
-                QuoteVersion(order), operationId, messageId, transition.ChargeId);
+        if (transition is null) return;
+        // Never turn a confirmed business change into a retry because observation failed.
+        try
+        {
+            using var activity = OrderBusinessTelemetry.StartTransition(transition);
+            logger?.LogInformation(new EventId(2050, "OrderTransitionCommitted"),
+                "Transição {transition_id} confirmada na OS {order_id}, sequência {sequence}, de {previous_status} para {new_status}, motivo {reason}, etapa {stage}, resultado {outcome}, em {occurred_at}, versão {quote_version}, operação {operation_id}, mensagem {message_id}, cobrança {charge_id}.",
+                transition.Id, transition.OrderId, transition.Sequence, transition.Change.PreviousStatus?.ToString(),
+                transition.Change.NewStatus.ToString(), transition.Change.Reason, OrderBusinessTelemetry.Stage(transition.Change.NewStatus),
+                OrderBusinessTelemetry.Outcome(transition.Change.Reason), transition.OccurredAt, transition.QuoteVersion,
+                transition.OperationId, transition.MessageId, transition.Change.ChargeId);
+        if (transition.Change.Reason is "BudgetRejected" or "ReservationCompensated")
+            OperationSignals.Record("order.transition", transition.Change.Reason == "BudgetRejected" ? "business_rejected" : "compensated",
+                orderId: transition.OrderId, messageId: transition.MessageId, operationId: transition.OperationId,
+                quoteVersion: transition.QuoteVersion, chargeId: transition.Change.ChargeId, logger: logger);
+            telemetry?.RecordCommitted(transition);
+            if (telemetry?.NeedsDuration(transition) != true) return;
+
+            // Independent of a request token canceled after commit; a one-second query budget, no replay.
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+            var history = (await connection.QueryAsync<OrderMetricHistory>(new CommandDefinition("""
+                SELECT sequence AS "Sequence", new_status AS "Status", occurred_at AS "OccurredAt", reason AS "Reason"
+                FROM order_status_history WHERE order_id = @OrderId AND sequence IN (1, @PreviousSequence, @Sequence)
+                ORDER BY sequence
+                """, new { transition.OrderId, PreviousSequence = transition.Sequence - 1, transition.Sequence },
+                commandTimeout: 1, cancellationToken: timeout.Token))).AsList();
+            telemetry.RecordDurations(transition, history);
+        }
+        catch
+        {
+            try
+            {
+                telemetry?.RecordFailure();
+                logger?.LogWarning(new EventId(2051, "OrderObservationFailed"),
+                    "Falha técnica na observação da transição {transition_id} já confirmada na OS {order_id}.", transition.Id, transition.OrderId);
+            }
+            catch { /* A failing observer must not change the committed operation's result. */ }
+        }
     }
+
+    private sealed record TransitionStamp(int Sequence, DateTime OccurredAt);
 
     private static int? QuoteVersion(WorkOrder order) => order.State.QuoteVersion > 0 ? order.State.QuoteVersion : null;
 

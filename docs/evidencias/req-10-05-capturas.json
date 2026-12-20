@@ -1,0 +1,629 @@
+{
+  "origin": "Actual complete test run, synthetic data; MeterListener measurements, SDK span exporter and captured console JSON.",
+  "committed_flow": {
+    "order_id": "968329e0-909e-42cc-8ef3-774f18ba31fc",
+    "history": [
+      {
+        "Sequence": 1,
+        "Status": "Received",
+        "OccurredAt": "2026-01-01T12:00:00Z",
+        "Reason": "OrderCreated"
+      },
+      {
+        "Sequence": 2,
+        "Status": "InDiagnosis",
+        "OccurredAt": "2026-01-01T12:00:02Z",
+        "Reason": "DiagnosisStarted"
+      },
+      {
+        "Sequence": 3,
+        "Status": "WaitingForQuote",
+        "OccurredAt": "2026-01-01T12:00:12Z",
+        "Reason": "DiagnosisCompleted"
+      },
+      {
+        "Sequence": 4,
+        "Status": "WaitingForApproval",
+        "OccurredAt": "2026-01-01T12:00:19Z",
+        "Reason": "QuoteIssued"
+      },
+      {
+        "Sequence": 5,
+        "Status": "WaitingForExecution",
+        "OccurredAt": "2026-01-01T12:00:30Z",
+        "Reason": "QuoteApproved"
+      },
+      {
+        "Sequence": 6,
+        "Status": "InExecution",
+        "OccurredAt": "2026-01-01T12:00:43Z",
+        "Reason": "ExecutionStarted"
+      },
+      {
+        "Sequence": 7,
+        "Status": "WaitingForPayment",
+        "OccurredAt": "2026-01-01T12:01:03Z",
+        "Reason": "ServiceCompleted"
+      },
+      {
+        "Sequence": 8,
+        "Status": "WaitingForDelivery",
+        "OccurredAt": "2026-01-01T12:01:33Z",
+        "Reason": "PaymentConfirmed"
+      },
+      {
+        "Sequence": 9,
+        "Status": "Delivered",
+        "OccurredAt": "2026-01-01T12:02:13Z",
+        "Reason": "VehicleDelivered"
+      }
+    ],
+    "metrics": [
+      {
+        "Name": "mecanica.orders.created",
+        "Value": 1,
+        "Tags": {
+          "outcome": "created"
+        }
+      },
+      {
+        "Name": "mecanica.orders.transitions",
+        "Value": 1,
+        "Tags": {
+          "stage": "received",
+          "outcome": "created",
+          "previous.status": "none",
+          "status": "Received"
+        }
+      },
+      {
+        "Name": "mecanica.orders.transitions",
+        "Value": 1,
+        "Tags": {
+          "stage": "diagnosis",
+          "outcome": "started",
+          "previous.status": "Received",
+          "status": "InDiagnosis"
+        }
+      },
+      {
+        "Name": "mecanica.orders.transitions",
+        "Value": 1,
+        "Tags": {
+          "stage": "quote_issue",
+          "outcome": "completed",
+          "previous.status": "InDiagnosis",
+          "status": "WaitingForQuote"
+        }
+      },
+      {
+        "Name": "mecanica.orders.stage.duration",
+        "Value": 10,
+        "Tags": {
+          "stage": "diagnosis",
+          "outcome": "completed"
+        }
+      },
+      {
+        "Name": "mecanica.orders.transitions",
+        "Value": 1,
+        "Tags": {
+          "stage": "approval",
+          "outcome": "issued",
+          "previous.status": "WaitingForQuote",
+          "status": "WaitingForApproval"
+        }
+      },
+      {
+        "Name": "mecanica.orders.transitions",
+        "Value": 1,
+        "Tags": {
+          "stage": "execution_wait",
+          "outcome": "approved",
+          "previous.status": "WaitingForApproval",
+          "status": "WaitingForExecution"
+        }
+      },
+      {
+        "Name": "mecanica.orders.transitions",
+        "Value": 1,
+        "Tags": {
+          "stage": "execution",
+          "outcome": "started",
+          "previous.status": "WaitingForExecution",
+          "status": "InExecution"
+        }
+      },
+      {
+        "Name": "mecanica.orders.transitions",
+        "Value": 1,
+        "Tags": {
+          "stage": "payment",
+          "outcome": "completed",
+          "previous.status": "InExecution",
+          "status": "WaitingForPayment"
+        }
+      },
+      {
+        "Name": "mecanica.orders.stage.duration",
+        "Value": 20,
+        "Tags": {
+          "stage": "execution",
+          "outcome": "completed"
+        }
+      },
+      {
+        "Name": "mecanica.orders.service.duration",
+        "Value": 63,
+        "Tags": {
+          "outcome": "completed"
+        }
+      },
+      {
+        "Name": "mecanica.orders.transitions",
+        "Value": 1,
+        "Tags": {
+          "stage": "delivery_wait",
+          "outcome": "paid",
+          "previous.status": "WaitingForPayment",
+          "status": "WaitingForDelivery"
+        }
+      },
+      {
+        "Name": "mecanica.orders.transitions",
+        "Value": 1,
+        "Tags": {
+          "stage": "delivered",
+          "outcome": "delivered",
+          "previous.status": "WaitingForDelivery",
+          "status": "Delivered"
+        }
+      },
+      {
+        "Name": "mecanica.orders.stage.duration",
+        "Value": 40,
+        "Tags": {
+          "stage": "delivery_wait",
+          "outcome": "completed",
+          "completion.reason": "service_completed"
+        }
+      }
+    ],
+    "spans": [
+      {
+        "TraceId": "1bafb7f5a13300c9fda999b8373c2623",
+        "SpanId": "b2d2ddeeea7d72f7",
+        "ParentSpanId": "bdddf053174ccf09",
+        "Name": "order transition",
+        "Status": "Ok",
+        "Tags": {
+          "transition_id": "3e0c24ba-d2f1-4b1c-bac0-b52ec86b6222",
+          "order_id": "968329e0-909e-42cc-8ef3-774f18ba31fc",
+          "sequence": 1,
+          "new_status": "Received",
+          "reason": "OrderCreated",
+          "stage": "received",
+          "outcome": "created"
+        }
+      },
+      {
+        "TraceId": "464fc420c971dbeffbef6b88547ae8f0",
+        "SpanId": "a1758ceef7dbf37d",
+        "ParentSpanId": "00d69f47704d26bb",
+        "Name": "order transition",
+        "Status": "Ok",
+        "Tags": {
+          "transition_id": "13e1f207-5ba7-480b-95cc-8e0d3a30bedd",
+          "order_id": "968329e0-909e-42cc-8ef3-774f18ba31fc",
+          "sequence": 2,
+          "previous_status": "Received",
+          "new_status": "InDiagnosis",
+          "reason": "DiagnosisStarted",
+          "stage": "diagnosis",
+          "outcome": "started"
+        }
+      },
+      {
+        "TraceId": "006d688b4b07164fd13c23acc4fa8b22",
+        "SpanId": "b0b0e7afc3621bbc",
+        "ParentSpanId": "5d44e4fffb843522",
+        "Name": "order transition",
+        "Status": "Ok",
+        "Tags": {
+          "transition_id": "a66f6e7e-b5ef-4dd1-942c-5868b0aac980",
+          "order_id": "968329e0-909e-42cc-8ef3-774f18ba31fc",
+          "sequence": 3,
+          "previous_status": "InDiagnosis",
+          "new_status": "WaitingForQuote",
+          "reason": "DiagnosisCompleted",
+          "stage": "quote_issue",
+          "outcome": "completed",
+          "quote_version": 1,
+          "operation_id": "96aeb711-4db8-4e6d-b897-30376990d8c1",
+          "message_id": "4d20a866-d49b-46b4-b11f-cc8d6c160912"
+        }
+      },
+      {
+        "TraceId": "0c656b24b9f2359a913367a7f7eeb785",
+        "SpanId": "cdaa5be5946d170b",
+        "ParentSpanId": "2eb7f87176ddc7da",
+        "Name": "order transition",
+        "Status": "Ok",
+        "Tags": {
+          "transition_id": "0358de73-16ea-4972-8273-33dca6ae6c46",
+          "order_id": "968329e0-909e-42cc-8ef3-774f18ba31fc",
+          "sequence": 4,
+          "previous_status": "WaitingForQuote",
+          "new_status": "WaitingForApproval",
+          "reason": "QuoteIssued",
+          "stage": "approval",
+          "outcome": "issued",
+          "quote_version": 1,
+          "operation_id": "96aeb711-4db8-4e6d-b897-30376990d8c1",
+          "message_id": "bc12600e-9aaa-480c-aa94-709e99cbdbac"
+        }
+      },
+      {
+        "TraceId": "0c656b24b9f2359a913367a7f7eeb785",
+        "SpanId": "db3f02cdf8ac0e6e",
+        "ParentSpanId": "2eb7f87176ddc7da",
+        "Name": "order transition",
+        "Status": "Ok",
+        "Tags": {
+          "transition_id": "6fd562a0-15fd-468f-b7ff-d6201ccb2389",
+          "order_id": "968329e0-909e-42cc-8ef3-774f18ba31fc",
+          "sequence": 5,
+          "previous_status": "WaitingForApproval",
+          "new_status": "WaitingForExecution",
+          "reason": "QuoteApproved",
+          "stage": "execution_wait",
+          "outcome": "approved",
+          "quote_version": 1,
+          "operation_id": "96aeb711-4db8-4e6d-b897-30376990d8c1",
+          "message_id": "9c42eb2b-60ac-4adf-89c8-5d9fc1502e3f"
+        }
+      },
+      {
+        "TraceId": "d28bf2eaea394dd1e8d6797ada58e733",
+        "SpanId": "bc732ea7bf323560",
+        "ParentSpanId": "0ba1117e55636c43",
+        "Name": "order transition",
+        "Status": "Ok",
+        "Tags": {
+          "transition_id": "21464195-fbdb-4985-80d2-023b54cea773",
+          "order_id": "968329e0-909e-42cc-8ef3-774f18ba31fc",
+          "sequence": 6,
+          "previous_status": "WaitingForExecution",
+          "new_status": "InExecution",
+          "reason": "ExecutionStarted",
+          "stage": "execution",
+          "outcome": "started",
+          "quote_version": 1,
+          "operation_id": "96aeb711-4db8-4e6d-b897-30376990d8c1"
+        }
+      },
+      {
+        "TraceId": "285874df9870e786322da9a01514011d",
+        "SpanId": "a6fc10cdc4684f2b",
+        "ParentSpanId": "a33351f91acaa556",
+        "Name": "order transition",
+        "Status": "Ok",
+        "Tags": {
+          "transition_id": "05bb383d-219d-4268-9878-89a6ba1d1369",
+          "order_id": "968329e0-909e-42cc-8ef3-774f18ba31fc",
+          "sequence": 7,
+          "previous_status": "InExecution",
+          "new_status": "WaitingForPayment",
+          "reason": "ServiceCompleted",
+          "stage": "payment",
+          "outcome": "completed",
+          "quote_version": 1,
+          "operation_id": "96aeb711-4db8-4e6d-b897-30376990d8c1",
+          "message_id": "b539b578-911c-4ff2-a1e8-d9821c0aad7b"
+        }
+      },
+      {
+        "TraceId": "0c656b24b9f2359a913367a7f7eeb785",
+        "SpanId": "c9ee9ceb8af30225",
+        "ParentSpanId": "2eb7f87176ddc7da",
+        "Name": "order transition",
+        "Status": "Ok",
+        "Tags": {
+          "transition_id": "ca0b36b7-2a26-44f0-b251-2dbf06519f9f",
+          "order_id": "968329e0-909e-42cc-8ef3-774f18ba31fc",
+          "sequence": 8,
+          "previous_status": "WaitingForPayment",
+          "new_status": "WaitingForDelivery",
+          "reason": "PaymentConfirmed",
+          "stage": "delivery_wait",
+          "outcome": "paid",
+          "quote_version": 1,
+          "operation_id": "96aeb711-4db8-4e6d-b897-30376990d8c1",
+          "message_id": "a101acdb-da5b-4daf-953e-b3d5d0436718",
+          "charge_id": "310e4717-b2b9-47fa-b0d3-36977d91b732"
+        }
+      },
+      {
+        "TraceId": "9d7e740b86034a4db6a5702980ecba04",
+        "SpanId": "153bc535a36f3cb1",
+        "ParentSpanId": "01c92771dc0bac99",
+        "Name": "order transition",
+        "Status": "Ok",
+        "Tags": {
+          "transition_id": "f68e57bc-79d9-43f8-a1ec-dc0f2ca81724",
+          "order_id": "968329e0-909e-42cc-8ef3-774f18ba31fc",
+          "sequence": 9,
+          "previous_status": "WaitingForDelivery",
+          "new_status": "Delivered",
+          "reason": "VehicleDelivered",
+          "stage": "delivered",
+          "outcome": "delivered",
+          "quote_version": 1,
+          "operation_id": "96aeb711-4db8-4e6d-b897-30376990d8c1"
+        }
+      }
+    ],
+    "sql_reference": {
+      "status": "Delivered",
+      "durations": [
+        {
+          "stage": "diagnosis",
+          "seconds": 10
+        },
+        {
+          "stage": "execution",
+          "seconds": 20
+        },
+        {
+          "stage": "delivery_wait",
+          "seconds": 40
+        },
+        {
+          "stage": "service",
+          "seconds": 63
+        }
+      ],
+      "state_counts": [
+        {
+          "status": "Delivered",
+          "orders": 1
+        },
+        {
+          "status": "InDiagnosis",
+          "orders": 1
+        }
+      ]
+    }
+  },
+  "real_zero_intervals": {
+    "order_id": "61a558de-6a88-4d4f-8525-d860b49640e6",
+    "histograms": [
+      {
+        "Name": "mecanica.orders.stage.duration",
+        "Value": 0,
+        "Tags": {
+          "stage": "diagnosis",
+          "outcome": "completed"
+        }
+      },
+      {
+        "Name": "mecanica.orders.stage.duration",
+        "Value": 0,
+        "Tags": {
+          "stage": "execution",
+          "outcome": "completed"
+        }
+      },
+      {
+        "Name": "mecanica.orders.service.duration",
+        "Value": 0,
+        "Tags": {
+          "outcome": "completed"
+        }
+      },
+      {
+        "Name": "mecanica.orders.stage.duration",
+        "Value": 0,
+        "Tags": {
+          "stage": "delivery_wait",
+          "outcome": "completed",
+          "completion.reason": "service_completed"
+        }
+      }
+    ],
+    "sql_reference": {
+      "status": "Delivered",
+      "durations": [
+        {
+          "stage": "diagnosis",
+          "seconds": 0
+        },
+        {
+          "stage": "execution",
+          "seconds": 0
+        },
+        {
+          "stage": "delivery_wait",
+          "seconds": 0
+        },
+        {
+          "stage": "service",
+          "seconds": 0
+        }
+      ],
+      "state_counts": [
+        {
+          "status": "Delivered",
+          "orders": 2
+        },
+        {
+          "status": "InDiagnosis",
+          "orders": 1
+        }
+      ]
+    }
+  },
+  "console_capture_note": "TRX captures console of direct consumption calls; HTTP-thread console is not all attached by NUnit. This is a partial capture, not a count of all emitted logs.",
+  "console_transition_logs": [
+    {
+      "transition_id": "0358de73-16ea-4972-8273-33dca6ae6c46",
+      "order_id": "968329e0-909e-42cc-8ef3-774f18ba31fc",
+      "sequence": 4,
+      "previous_status": "WaitingForQuote",
+      "new_status": "WaitingForApproval",
+      "reason": "QuoteIssued",
+      "stage": "approval",
+      "outcome": "issued",
+      "occurred_at": "2026-01-01T12:00:19Z",
+      "quote_version": 1,
+      "operation_id": "96aeb711-4db8-4e6d-b897-30376990d8c1",
+      "message_id": "bc12600e-9aaa-480c-aa94-709e99cbdbac",
+      "service.name": "mecanica-os",
+      "deployment.environment.name": "local",
+      "event_id": 2050,
+      "severity": "Information",
+      "message": "Evento tecnico registrado.",
+      "timestamp": "2026-12-19T18:24:34.7452033+00:00",
+      "trace_id": "0c656b24b9f2359a913367a7f7eeb785",
+      "span_id": "cdaa5be5946d170b"
+    },
+    {
+      "transition_id": "6fd562a0-15fd-468f-b7ff-d6201ccb2389",
+      "order_id": "968329e0-909e-42cc-8ef3-774f18ba31fc",
+      "sequence": 5,
+      "previous_status": "WaitingForApproval",
+      "new_status": "WaitingForExecution",
+      "reason": "QuoteApproved",
+      "stage": "execution_wait",
+      "outcome": "approved",
+      "occurred_at": "2026-01-01T12:00:30Z",
+      "quote_version": 1,
+      "operation_id": "96aeb711-4db8-4e6d-b897-30376990d8c1",
+      "message_id": "9c42eb2b-60ac-4adf-89c8-5d9fc1502e3f",
+      "service.name": "mecanica-os",
+      "deployment.environment.name": "local",
+      "event_id": 2050,
+      "severity": "Information",
+      "message": "Evento tecnico registrado.",
+      "timestamp": "2026-12-19T18:24:34.7605747+00:00",
+      "trace_id": "0c656b24b9f2359a913367a7f7eeb785",
+      "span_id": "db3f02cdf8ac0e6e"
+    },
+    {
+      "transition_id": "ca0b36b7-2a26-44f0-b251-2dbf06519f9f",
+      "order_id": "968329e0-909e-42cc-8ef3-774f18ba31fc",
+      "sequence": 8,
+      "previous_status": "WaitingForPayment",
+      "new_status": "WaitingForDelivery",
+      "reason": "PaymentConfirmed",
+      "stage": "delivery_wait",
+      "outcome": "paid",
+      "occurred_at": "2026-01-01T12:01:33Z",
+      "quote_version": 1,
+      "operation_id": "96aeb711-4db8-4e6d-b897-30376990d8c1",
+      "message_id": "a101acdb-da5b-4daf-953e-b3d5d0436718",
+      "charge_id": "310e4717-b2b9-47fa-b0d3-36977d91b732",
+      "service.name": "mecanica-os",
+      "deployment.environment.name": "local",
+      "event_id": 2050,
+      "severity": "Information",
+      "message": "Evento tecnico registrado.",
+      "timestamp": "2026-12-19T18:24:34.7918283+00:00",
+      "trace_id": "0c656b24b9f2359a913367a7f7eeb785",
+      "span_id": "c9ee9ceb8af30225"
+    }
+  ],
+  "sqs_redelivery_and_redrive": [
+    {
+      "order_id": "c8fd03c3-1de9-4a62-b83c-83abd2c52477",
+      "outcome": "ABSENT",
+      "committed_history_count": 9,
+      "observed_transition_count": 9,
+      "completed_diagnosis_samples": 3
+    },
+    {
+      "order_id": "de5cd897-15a1-4e3d-a9d2-03cf0b7e9ba6",
+      "outcome": "REOPENED",
+      "committed_history_count": 9,
+      "observed_transition_count": 9,
+      "completed_diagnosis_samples": 3
+    }
+  ],
+  "reopened_diagnosis": {
+    "order_id": "acdb1a87-c206-4a25-aebb-a31c72edabd2",
+    "histograms": [
+      {
+        "Name": "mecanica.orders.stage.duration",
+        "Value": 5,
+        "Tags": {
+          "stage": "diagnosis",
+          "outcome": "completed"
+        }
+      },
+      {
+        "Name": "mecanica.orders.stage.duration",
+        "Value": 7,
+        "Tags": {
+          "stage": "diagnosis",
+          "outcome": "completed"
+        }
+      }
+    ]
+  },
+  "duration_read_failure": {
+    "order_id": "bd875930-85ac-4b7d-bdc7-ab34157b3100",
+    "duration_instruments_enabled": true,
+    "confirmed_status": "WaitingForPayment",
+    "metrics": [
+      {
+        "Name": "mecanica.orders.transitions",
+        "Value": 1,
+        "Tags": {
+          "stage": "payment",
+          "outcome": "completed",
+          "previous.status": "InExecution",
+          "status": "WaitingForPayment"
+        }
+      },
+      {
+        "Name": "mecanica.orders.telemetry.failures",
+        "Value": 1,
+        "Tags": {
+          "outcome": "failure"
+        }
+      }
+    ]
+  },
+  "disabled_duration_read": {
+    "order_id": "5a3a708b-60ba-41e4-a12f-b0b6ce18a8ef",
+    "duration_instruments_enabled": false,
+    "confirmed_status": "WaitingForPayment",
+    "metrics": [
+      {
+        "Name": "mecanica.orders.transitions",
+        "Value": 1,
+        "Tags": {
+          "stage": "payment",
+          "outcome": "completed",
+          "previous.status": "InExecution",
+          "status": "WaitingForPayment"
+        }
+      }
+    ]
+  },
+  "otlp_loopback_assertions": {
+    "receiver": "local OTLP HTTP/protobuf",
+    "service": "mecanica-os",
+    "environment": "hom",
+    "observed_signals": [
+      "/v1/traces",
+      "/v1/metrics",
+      "/v1/logs"
+    ],
+    "business_ids_only_in_logs_and_traces": true,
+    "private_marker_absent": true,
+    "stage_duration_instrument": "mecanica.orders.stage.duration",
+    "order_id": "b457ca6d-e33e-4eba-a1da-f14f4da93837"
+  },
+  "otlp_note": "Assertion summary of actual received protobuf payloads; raw OTLP bytes are not archived or presented as decoded captures."
+}

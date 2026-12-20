@@ -24,3 +24,4 @@ configMapGenerator:
       - Outbox__QueueNames__GenerateQuote=mecanica-hom-pagamento-inbox
       - Outbox__QueueNames__RepairCompleted=mecanica-hom-catalogo-estoque-inbox
       - Outbox__QueueNames__SendEmail=mecanica-hom-email-operacional-inbox
+      - Runtime__Environment=hom

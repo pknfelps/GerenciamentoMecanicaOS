@@ -17,6 +17,13 @@
     <ProjectReference Include="../../src/GerenciamentoMecanicaOS/GerenciamentoMecanicaOS.csproj" />
     <None Include="../../sql/Init.sql" Link="Init.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../sql/GrantApplicationAccess.sql" Link="GrantApplicationAccess.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../docs/consultas/req-10-05-etapas.sql" Link="Req1005OrderStages.sql" CopyToOutputDirectory="PreserveNewest" />
     <Using Include="NUnit.Framework" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/ServiceTelemetryTests.cs" Link="Observability/ServiceTelemetryTests.cs" />
+  </ItemGroup>
+  <PropertyGroup>
+    <DefineConstants>$(DefineConstants);POSTGRES_TELEMETRY</DefineConstants>
+  </PropertyGroup>
 </Project>

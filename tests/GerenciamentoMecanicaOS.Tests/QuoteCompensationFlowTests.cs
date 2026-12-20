@@ -1,3 +1,5 @@
+using GerenciamentoMecanica.Observability;
+using GerenciamentoMecanica.SignalTesting;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -20,6 +22,8 @@ public partial class OrdersFlowTests
         await using var transport = await SagaInboxTransport.OpenAsync("os");
         using var inbox = new SqsInbox(transport.Client, new("local-os"),
             host.Services.GetRequiredService<IServiceScopeFactory>(), NullLogger<SqsInbox>.Instance);
+        using var measurements = new OrderMetricRecorder();
+        using var signals = new SignalRecording();
         var orderId = await OpenOrderAsync([new(ServiceId, 1)]);
         var otherOrder = await OpenOrderAsync([new(ServiceId, 1)]);
         await PatchAsync(otherOrder, "diagnosis/start", HttpStatusCode.NoContent);
@@ -91,6 +95,16 @@ public partial class OrdersFlowTests
             WHERE order_id = @Id AND message_type = 'GenerateQuote' ORDER BY 1
             """, new { Id = orderId });
         Assert.That(requests, Is.EqualTo(new[] { (1, oldLock), (2, newLock) }));
+        var historyCount = await database.ExecuteScalarAsync<int>(
+            "SELECT count(*)::int FROM order_status_history WHERE order_id = ANY(@Ids)", new { Ids = new[] { orderId, otherOrder } });
+        Assert.That(measurements.Named("transitions").Count(), Is.EqualTo(historyCount));
+        Assert.That(measurements.Named("stage.duration").Count(), Is.EqualTo(3));
+        Assert.That(measurements.Named("telemetry.failures"), Is.Empty);
+        Assert.That(signals.Count(OperationSignals.Events, "order.transition", "compensated"), Is.EqualTo(1));
+        Assert.That(signals.Count(OperationSignals.TechnicalFailures, "order.transition"), Is.Zero);
+        signals.Evidence("order-compensation-replayed-" + outcome);
+        OrderMetricEvidence.Write("sqs-compensation-" + outcome, new { order_id = orderId, outcome, committed_history_count = historyCount,
+            observed_transition_count = measurements.Named("transitions").Count(), metrics = measurements.Samples.ToArray() });
     }
 
     private static string Compensation(Guid orderId, Guid messageId, int version, Guid lockId, string outcome) =>

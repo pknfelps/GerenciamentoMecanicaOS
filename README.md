@@ -311,10 +311,25 @@ A revalidação da solução completa com Docker/PostgreSQL 16.15 e SQS local, s
 | Evidência da versão entregue | Estado |
 | --- | --- |
 | Release/tag/commit integrado | Pendente da publicação da entrega. |
-| Cobertura/resultado de testes preservados | Suíte local completa aprovada: OS 121/85,82%; Compositor 55/94,57%. Falta preservar os relatórios vinculados à release entregue. |
+| Cobertura/resultado de testes preservados | Suíte local completa aprovada na REQ-10-02: OS 132/87,19%; Compositor 65/94,94%. Falta preservar os relatórios vinculados à release entregue. |
 | OpenAPI de OS e do Compositor | Gerados localmente; a revisão da entrega deve preservar ambos e seus hashes. |
 | Deploy de OS e do Compositor | Pendente de vínculos por workload: digest, ambiente, SHA integrado/testado, execução/tentativa e rollout. Cada deploy gera seu próprio `service-deploy.json`. |
 | Integração SQS/ambiente | Consumo/publicação, compensação e notificação operacional aprovados nas suítes locais com manifesto/CA. Aceites reais de Gateway, IAM e ciclo do ambiente permanecem em Hom. |
 | Postman/Swagger central | Pendentes das REQ-11-09/REQ-11-10. |
 
 O [modelo e checklist comuns](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/89ac6be7aa8e2ab5b0879ac2eb2869c9be5e7532/docs/documentacao/README.md) orienta a revisão. Links de Infraestrutura fixam o commit local conferido e dependem da publicação dessa revisão no GitHub. A tarefa documental permanece em revisão enquanto faltar a evidência da versão entregue.
+
+## Instrumentação dos fluxos HTTP
+
+Verificação local da REQ-10-02: **132 testes de OS e 65 do Compositor aprovados, zero falhos/ignorados; coberturas 87,19% e 94,94%, respectivamente**.
+
+O [guia de observabilidade](docs/observabilidade.md) descreve identidade, configuração OTLP, propagação W3C, sanitização, testes completos e o aceite integrado da próxima subida de Hom. [Evidência da REQ-10-02](docs/evidencias/req-10-02.md).
+
+A REQ-10-03 persiste o contexto W3C junto da outbox e o publica como atributo SQS, preservando-o nas retentativas e na retomada. Cada tentativa tem seu próprio span: [contrato e reprodução](docs/observabilidade.md#contexto-durável-e-publicação-sqs--req-10-03) e [resultados completos/capturas locais](docs/evidencias/req-10-03.md). Consumo/e-mail seguem na REQ-10-04 e o aceite integrado permanece na próxima subida de Hom.
+
+A REQ-10-05 observa cada transição confirmada da OS, reaproveitando os histogramas de diagnóstico, execução e espera de entrega com os marcos distribuídos. [Contrato, consultas e reprodução](docs/observabilidade-etapas.md) · [Testes completos e evidências](docs/evidencias/req-10-05.md). As métricas usam dimensões agregáveis; IDs técnicos permanecem em logs/traces.
+
+
+### Sinais de falha, retentativa e compensação
+
+A REQ-10-07 acrescenta resultados operacionais com dimensões fechadas e correlação em logs/traces. Consulte o [contrato dos sinais](docs/observabilidade-falhas.md) e as [evidências locais](docs/evidencias/req-10-07.md). O Collector de e-mail está configurado somente para Hom, conforme autorização do usuário; Prd permanece sem a nova ativação e permissões. Ingestão real continua dependente da próxima subida de Hom, sem deploy nesta tarefa.

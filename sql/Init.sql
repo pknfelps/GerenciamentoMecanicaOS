@@ -76,6 +76,10 @@ CREATE TABLE order_outbox
     order_id     UUID NOT NULL REFERENCES orders (id),
     message_type VARCHAR(30) NOT NULL,
     created_at   TIMESTAMPTZ NOT NULL,
+    trace_parent VARCHAR(55) NOT NULL CHECK (
+        trace_parent ~ '^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$'
+        AND substring(trace_parent from 4 for 32) <> repeat('0', 32)
+        AND substring(trace_parent from 37 for 16) <> repeat('0', 16)),
     payload      JSONB NOT NULL,
     status       TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'PUBLISHED', 'FAILED')),
     attempt_count INT NOT NULL DEFAULT 0 CHECK (attempt_count BETWEEN 0 AND 5),

@@ -1,0 +1,59 @@
+{
+  "owner": "OS",
+  "verified_on": "2026-12-19",
+  "reports": [
+    {
+      "file": "felip_DESKTOP-MPSPDMS_2026-12-19_14_54_22_net10.0.trx",
+      "sha256": "0711fd5a5bdb64e22609c5b6adc4b29127c10d294b21bb405ea125a931273f4c",
+      "assemblies": [
+        "GerenciamentoMecanicaOS.Tests.dll"
+      ],
+      "total": 143,
+      "passed": 143,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "felip_DESKTOP-MPSPDMS_2026-12-19_14_54_23_net10.0.trx",
+      "sha256": "09b9c5078a24164a1fd67929adfbdc3d42b0b09253ab7902280a016ad8fc2e77",
+      "assemblies": [
+        "GerenciamentoMecanicaOS.Compositor.Tests.dll"
+      ],
+      "total": 65,
+      "passed": 65,
+      "failed": 0,
+      "skipped": 0
+    }
+  ],
+  "coverage": {
+    "covered": 1425,
+    "valid": 1632,
+    "percent": 87.32
+  },
+  "source_hashes": {
+    "src/Shared/OutboxTelemetry.cs": "f50137d8c8551cd754be40152487102df62a06e131c5c7107cb27abf018750e1",
+    "src/Shared/ServiceTelemetry.cs": "ed9aed7aae11a37373c2a51f4447fd1a39b4f4577b096db863c0b64633077b02",
+    "tests/GerenciamentoMecanicaOS.Tests/OutboxTraceTests.cs": "8f56473da192a137c0772278414f8995397b7b39e2d95efaf9163ceaae870864"
+  },
+  "compositor_coverage": {
+    "covered": 681,
+    "valid": 724,
+    "percent": 94.06
+  },
+  "compositor_supplemental_report": {
+    "file": "felip_DESKTOP-MPSPDMS_2026-12-19_14_55_18_net10.0.trx",
+    "sha256": "5e62b11f7f5e3fd40b697e286f7d12ff3b31cb4bb42da7505cac5dc8994c1dec",
+    "assemblies": [
+      "GerenciamentoMecanicaOS.Compositor.Tests.dll"
+    ],
+    "total": 65,
+    "passed": 65,
+    "failed": 0,
+    "skipped": 0
+  },
+  "sqs_observed_message_types": [
+    "GenerateQuote",
+    "RepairCompleted",
+    "SendEmail"
+  ]
+}

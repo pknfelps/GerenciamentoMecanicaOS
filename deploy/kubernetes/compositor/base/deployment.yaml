@@ -54,6 +54,13 @@ spec:
           ports:
             - name: http
               containerPort: 8080
+          env:
+            - name: K8S_POD_UID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.uid
+            - name: K8S_CONTAINER_NAME
+              value: compositor
           envFrom:
             - configMapRef:
                 name: compositor-runtime

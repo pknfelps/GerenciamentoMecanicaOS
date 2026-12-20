@@ -1,3 +1,4 @@
+using GerenciamentoMecanica.Observability;
 using GerenciamentoMecanica.OpenApi;
 using GerenciamentoMecanicaOS.Infrastructure.Authentication;
 using GerenciamentoMecanicaOS.Infrastructure.Configuration;
@@ -5,6 +6,7 @@ using GerenciamentoMecanicaOS.Application;
 using GerenciamentoMecanicaOS.Infrastructure.Messaging;
 using GerenciamentoMecanicaOS.Domain;
 using GerenciamentoMecanicaOS.Infrastructure;
+using GerenciamentoMecanicaOS.Infrastructure.Observability;
 using GerenciamentoMecanica.Authentication;
 using GerenciamentoMecanica.Transport;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -22,6 +24,7 @@ if (resumeOutbox)
     Environment.ExitCode = await OutboxRegistration.ResumeAsync(args, configuration);
     return;
 }
+builder.AddServiceObservability("mecanica-os");
 await AwsRuntimeSecrets.ConfigureAsync(configuration);
 var connection = configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
@@ -54,6 +57,8 @@ builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(connection));
 builder.Services.AddOutbox(configuration);
 builder.Services.AddInbox(configuration);
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddMetrics();
+builder.Services.AddSingleton<OrderBusinessTelemetry>();
 builder.Services.AddScoped<PostgreSqlOrderStore>();
 builder.Services.AddScoped<IOrderStore>(services => services.GetRequiredService<PostgreSqlOrderStore>());
 builder.Services.AddScoped<OrdersService>();
@@ -111,9 +116,9 @@ app.UseMiddleware<OrderProblemMiddleware>();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
-app.MapHealthChecks("/health/startup", new HealthCheckOptions { Predicate = _ => false });
-app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
-app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });
+app.MapHealthChecks("/health/startup", new HealthCheckOptions { Predicate = _ => false }).DisableHttpMetrics();
+app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).DisableHttpMetrics();
+app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") }).DisableHttpMetrics();
 app.Run();
 
 public partial class Program { }

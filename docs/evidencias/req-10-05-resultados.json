@@ -1,0 +1,76 @@
+{
+  "verified_on": "2026-12-19",
+  "reports": [
+    {
+      "file": "felip_DESKTOP-MPSPDMS_2026-12-19_15_24_26_net10.0.trx",
+      "sha256": "3e924d709af380aa81feea3e3e991a98eeac5d506cb00c0e4d07e34141e09402",
+      "assemblies": [
+        "GerenciamentoMecanicaOS.Compositor.Tests.dll"
+      ],
+      "passed": 65,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "felip_DESKTOP-MPSPDMS_2026-12-19_15_24_27_net10.0.trx",
+      "sha256": "4290df5a670574e605ca01f941ba3b8262b71ff133733042530828bc041f354b",
+      "assemblies": [
+        "GerenciamentoMecanicaOS.Tests.dll"
+      ],
+      "passed": 155,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "felip_DESKTOP-MPSPDMS_2026-12-19_15_28_31_net10.0.trx",
+      "sha256": "26885e2465fb32337b966adc39afc09b92750c2556926f0e67e3251de6119ba9",
+      "assemblies": [
+        "GerenciamentoMecanicaPagamento.Tests.dll"
+      ],
+      "passed": 300,
+      "failed": 0,
+      "skipped": 0
+    }
+  ],
+  "coverage": {
+    "OS": {
+      "covered": 1558,
+      "valid": 1767,
+      "percent": 88.17
+    },
+    "Compositor": {
+      "covered": 695,
+      "valid": 750,
+      "percent": 92.67
+    },
+    "Pagamento": {
+      "covered": 2851,
+      "valid": 3324,
+      "percent": 85.77
+    }
+  },
+  "total_distinct_passed": 520,
+  "compositor_supplemental_report": {
+    "file": "felip_DESKTOP-MPSPDMS_2026-12-19_15_25_17_net10.0.trx",
+    "sha256": "2b186346d49a93da719950564c1589c892da689471e3a6affee5e9cd8caa7717",
+    "assemblies": [
+      "GerenciamentoMecanicaOS.Compositor.Tests.dll"
+    ],
+    "passed": 65,
+    "failed": 0,
+    "skipped": 0
+  },
+  "source_sha256": {
+    "src/GerenciamentoMecanicaOS/Infrastructure/Observability/OrderBusinessTelemetry.cs": "a5f4f4971b6e619bde11ca4498e52d4bd7a3fc641ebbd615e76922fcf27f3055",
+    "src/GerenciamentoMecanicaOS/Infrastructure/PostgreSqlOrderStore.cs": "36c94b883d76df327ddd31b5bdb65ddb88548ff1df180abc1b53b3916f0a3590",
+    "src/GerenciamentoMecanicaOS/Program.cs": "6b399ebe6729c84c4aaa9a166f57e4d74cb385bed41168250c02fd4e268903c3",
+    "src/Shared/ServiceTelemetry.cs": "61a48e14afc3acf0dc277cf9cbe67d0f3b5fb9ce335514b85873bf96751e8395",
+    "tests/Shared/ServiceTelemetryTests.cs": "904cc7a7987267d1c19ef8e8dd21e1a01aacf7f07ccf27ee4a2d79cf24909873",
+    "tests/GerenciamentoMecanicaOS.Tests/OrderMetricRecorder.cs": "6ccda684ecb9edd43121b2b082c67b7aafec75aa35b9a05bde156865a8d0230f",
+    "tests/GerenciamentoMecanicaOS.Tests/OrderBusinessTelemetryTests.cs": "04d8b92607426cb52294f8b2f52960ea026402eeab87eecaba40f9a23cd1f5c8",
+    "tests/GerenciamentoMecanicaOS.Tests/OrderBusinessExportTests.cs": "d609476d8f4328fce1bfab0c680809cbbe9ee6131663d8b4bf4214cf778b3b79",
+    "tests/GerenciamentoMecanicaOS.Tests/OrderEmailTests.cs": "560c80064a0bad5a3bc27903bd91353354c9f5d96674bde0ed98fc8fd25322b4",
+    "tests/GerenciamentoMecanicaOS.Tests/QuoteCompensationFlowTests.cs": "7d9bd20ce5cf5eda499ea0c3eb61f670b819408d9514b6c60fcc5c7ac1df69fc",
+    "docs/consultas/req-10-05-etapas.sql": "98309d2e4e158964163aef8d16aa62f413d8d1ea12448f5eb6cc185597c0ff70"
+  }
+}
