@@ -1,3 +1,4 @@
+using GerenciamentoMecanica.Observability;
 using GerenciamentoMecanicaOS.Domain;
 
 namespace GerenciamentoMecanicaOS.Infrastructure.Messaging;
@@ -7,6 +8,7 @@ internal sealed class OrderInboxHandler(PostgreSqlOrderStore orders, ILogger<Ord
     public async Task<bool> HandleAsync(string body, CancellationToken cancellationToken)
     {
         var message = OrderSqsMessage.Read(body);
+        InboxTelemetry.Identify(message.Envelope.MessageId, message.Envelope.OrderId);
         try
         {
             var result = await orders.ConsumeAsync(message.Envelope.OrderId, message.Envelope.MessageId,

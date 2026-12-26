@@ -249,6 +249,7 @@ internal sealed class SafeTraceProcessor : BaseProcessor<Activity>
 {
     public override void OnEnd(Activity activity)
     {
+        if (MessagingTraceSanitizer.Sanitize(activity)) return;
         var transition = activity.Source.Name == "Mecanica.Orders" && activity.Kind == ActivityKind.Internal;
         var transitionFields = transition ? ServiceTelemetry.LogFields(activity.TagObjects, null) : [];
         var operational = activity.Source.Name == OperationSignals.MeterName && activity.Kind == ActivityKind.Internal;
