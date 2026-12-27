@@ -310,12 +310,32 @@ A revalidação da solução completa com Docker/PostgreSQL 16.15 e SQS local, s
 
 | Evidência da versão entregue | Estado |
 | --- | --- |
-| Release/tag/commit integrado | Pendente da publicação da entrega. |
-| Cobertura/resultado de testes preservados | Suíte local completa aprovada na REQ-10-02: OS 132/87,19%; Compositor 65/94,94%. Falta preservar os relatórios vinculados à release entregue. |
-| OpenAPI de OS e do Compositor | Gerados localmente; a revisão da entrega deve preservar ambos e seus hashes. |
-| Deploy de OS e do Compositor | Pendente de vínculos por workload: digest, ambiente, SHA integrado/testado, execução/tentativa e rollout. Cada deploy gera seu próprio `service-deploy.json`. |
-| Integração SQS/ambiente | Consumo/publicação, compensação e notificação operacional aprovados nas suítes locais com manifesto/CA. Aceites reais de Gateway, IAM e ciclo do ambiente permanecem em Hom. |
-| Postman/Swagger central | Pendentes das REQ-11-09/REQ-11-10. |
+| Release/tag/commit integrado | Release definitiva pendente. A revisão implantada em Hom está identificada abaixo. |
+| Cobertura/resultado de testes preservados | [Relatório da CI em Hom](https://github.com/pknfelps/GerenciamentoMecanicaOS/actions/runs/50666649238/artifacts/17381809832) conferido. Preservação na release definitiva pendente. |
+| OpenAPI de OS e do Compositor | [Contratos da revisão testada](https://github.com/pknfelps/GerenciamentoMecanicaOS/actions/runs/50666649238/artifacts/17382700745) conferidos, com SHA-256 igual ao da definição de Hom. Vínculo à release definitiva pendente. |
+| Deploy de OS e do Compositor | Deploy e rollout de [OS](https://github.com/pknfelps/GerenciamentoMecanicaOS/actions/runs/50826921951/attempts/1) e [Compositor](https://github.com/pknfelps/GerenciamentoMecanicaOS/actions/runs/50836637445/attempts/1) confirmados em Hom. SHA e digest detalhados abaixo. |
+| Integração SQS/ambiente | Suítes locais aprovadas. Em Hom, [BDD integrado](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/actions/runs/50944499614) e fluxo distribuído conferidos. Permanecem os aceites gerais de identidade e ciclo do ambiente. |
+| Postman/Swagger central | Coleção central validada em Hom pela REQ-11-09. Pendentes a integração da correção do layout nativo e o Swagger da release (REQ-11-10). |
+
+### Evidências da revisão implantada em Hom (21/12/2026)
+
+Revisão integrada [`fa754d53c602e3018ca93c73b524b83e0cc3c108`](https://github.com/pknfelps/GerenciamentoMecanicaOS/commit/fa754d53c602e3018ca93c73b524b83e0cc3c108) e revisão testada `48ed6d3a325c6d02ddd794edd4aea97b5f2cdb76`. A [CI do PR #18](https://github.com/pknfelps/GerenciamentoMecanicaOS/actions/runs/50666649238/attempts/1) foi aprovada com Quality Gate, build, testes, manifestos e publicação do OpenAPI. Os registros originais de deploy correspondem aos SHAs e digests dos workloads conferidos em Hom em 22/12/2026.
+
+| Componente | Testes aprovados | Cobertura de linhas |
+| --- | ---: | ---: |
+| OS | 159, zero falhos/ignorados | 1617/1828 (88,46%) |
+| Compositor | 65, zero falhos/ignorados | 703/802 (87,66%) |
+
+A cobertura principal da CI é a de OS (Cobertura). A do Compositor foi calculada separadamente pela conversão do XML Visual Studio suplementar com dotnet-coverage 18.8.0. A mesma conversão reproduziu as contagens oficiais de OS. O total da suíte é 224 testes (159 de OS e 65 do Compositor).
+
+- [Artefato de testes e cobertura](https://github.com/pknfelps/GerenciamentoMecanicaOS/actions/runs/50666649238/artifacts/17381809832), SHA-256 do ZIP `c2cc5980e4f21792cebf1c021a74d843d394932306abea168dc58aa7d5d05688`.
+- [Artefato OpenAPI](https://github.com/pknfelps/GerenciamentoMecanicaOS/actions/runs/50666649238/artifacts/17382700745), SHA-256 do ZIP `13876e11a37311d5b42d5f7775ea3aaa29f2a897c86c0a395ea33866480cf34d`. Os documentos OpenAPI 3.0.4 correspondem aos hashes e às rotas avaliadas pelo Gateway.
+  - OS: 11 operações, SHA-256 `c2a21203b2eccbc18bf8fe21242406aa5fec415f7294d59a86a925f3af300778`.
+  - Compositor: 3 operações, SHA-256 `a1273403b20edc9e91e9124f0a38752277f24402a2d9beb41024bc8989e40717`.
+- OS: [registro do deploy](https://github.com/pknfelps/GerenciamentoMecanicaOS/actions/runs/50826921951/artifacts/17448523618), imagem `sha256:6d26304a98a58eaa642ceb0e1983846ff68bf7d6747af3f5a60685bf2eeed09e`, rollout verificado e réplica atual pronta (1/1).
+- Compositor: [registro do deploy](https://github.com/pknfelps/GerenciamentoMecanicaOS/actions/runs/50836637445/artifacts/17451474528), imagem `sha256:f88e61a511c91a950a24abb1ed324f1bd1a81b5fbafbfb40b524629ac855a1ad`, rollout verificado e réplica atual pronta (1/1).
+
+Os artefatos de CI estavam disponíveis na conferência, com retenção até 20/03/2027. Os hashes foram conferidos e as cópias foram preservadas localmente. A vinculação à release definitiva e a preservação nela permanecem pendentes. O Gateway avaliado segue no mesmo deployment.
 
 O [modelo e checklist comuns](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/89ac6be7aa8e2ab5b0879ac2eb2869c9be5e7532/docs/documentacao/README.md) orienta a revisão. Links de Infraestrutura fixam o commit local conferido e dependem da publicação dessa revisão no GitHub. A tarefa documental permanece em revisão enquanto faltar a evidência da versão entregue.
 
