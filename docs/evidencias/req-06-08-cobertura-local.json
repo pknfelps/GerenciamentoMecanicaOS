@@ -1,0 +1,129 @@
+{
+  "component": "os",
+  "repository": "pknfelps/GerenciamentoMecanicaOS",
+  "testedRevision": "ab0ccb7b3987f94c5a08ba3d177b73b3bab5ed4b",
+  "sourceTree": "6378045a0f1036eae943e0e2a788d79a6d14eab8",
+  "asset": "coverage-os-ab0ccb7b3987f94c5a08ba3d177b73b3bab5ed4b.zip",
+  "sha256": "85ed44950b3304a7322acec54218fab5acf9052ab9816b05182d20110d34547f",
+  "bytes": 213718,
+  "entries": 16,
+  "profiles": [
+    {
+      "repository": "pknfelps/GerenciamentoMecanicaOS",
+      "testedRevision": "ab0ccb7b3987f94c5a08ba3d177b73b3bab5ed4b",
+      "sourceTree": "6378045a0f1036eae943e0e2a788d79a6d14eab8",
+      "component": "os",
+      "profile": "standard-CI-no-filter",
+      "scope": "local full test suite; no CI or deployed revision claim",
+      "assembly": "GerenciamentoMecanicaOS",
+      "sdk": "10.0.402",
+      "collector": "18.8.0",
+      "coverageConfiguration": "coverage.config.xml",
+      "startedFromCleanTrackedCheckout": true,
+      "tests": [
+        {
+          "file": "felip_DESKTOP-MPSPDMS_2026-12-27_13_34_02_net10.0.trx",
+          "assemblies": [
+            "gerenciamentomecanicaos.compositor.tests.dll"
+          ],
+          "counters": {
+            "total": 66,
+            "executed": 66,
+            "passed": 66,
+            "failed": 0,
+            "error": 0,
+            "timeout": 0,
+            "aborted": 0,
+            "inconclusive": 0,
+            "passedButRunAborted": 0,
+            "notRunnable": 0,
+            "notExecuted": 0,
+            "disconnected": 0,
+            "warning": 0,
+            "completed": 0,
+            "inProgress": 0,
+            "pending": 0
+          }
+        },
+        {
+          "file": "felip_DESKTOP-MPSPDMS_2026-12-27_13_34_02_net10.0[1].trx",
+          "assemblies": [
+            "gerenciamentomecanicaos.tests.dll"
+          ],
+          "counters": {
+            "total": 178,
+            "executed": 178,
+            "passed": 178,
+            "failed": 0,
+            "error": 0,
+            "timeout": 0,
+            "aborted": 0,
+            "inconclusive": 0,
+            "passedButRunAborted": 0,
+            "notRunnable": 0,
+            "notExecuted": 0,
+            "disconnected": 0,
+            "warning": 0,
+            "completed": 0,
+            "inProgress": 0,
+            "pending": 0
+          }
+        }
+      ],
+      "totalPassed": 244,
+      "linesCovered": 1680,
+      "linesValid": 1891,
+      "coveragePercent": 88.84,
+      "completedAtUtc": "2026-12-27T16:35:09.877774+00:00",
+      "result": "passed"
+    },
+    {
+      "repository": "pknfelps/GerenciamentoMecanicaOS",
+      "testedRevision": "ab0ccb7b3987f94c5a08ba3d177b73b3bab5ed4b",
+      "sourceTree": "6378045a0f1036eae943e0e2a788d79a6d14eab8",
+      "component": "compositor",
+      "profile": "standard-CI-no-filter",
+      "scope": "local full test suite; no CI or deployed revision claim",
+      "assembly": "GerenciamentoMecanicaOS.Compositor",
+      "sdk": "10.0.402",
+      "collector": "18.8.0",
+      "coverageConfiguration": "coverage.config.xml",
+      "startedFromCleanTrackedCheckout": true,
+      "tests": [
+        {
+          "file": "felip_DESKTOP-MPSPDMS_2026-12-27_13_35_15_net10.0.trx",
+          "assemblies": [
+            "gerenciamentomecanicaos.compositor.tests.dll"
+          ],
+          "counters": {
+            "total": 66,
+            "executed": 66,
+            "passed": 66,
+            "failed": 0,
+            "error": 0,
+            "timeout": 0,
+            "aborted": 0,
+            "inconclusive": 0,
+            "passedButRunAborted": 0,
+            "notRunnable": 0,
+            "notExecuted": 0,
+            "disconnected": 0,
+            "warning": 0,
+            "completed": 0,
+            "inProgress": 0,
+            "pending": 0
+          }
+        }
+      ],
+      "totalPassed": 66,
+      "linesCovered": 723,
+      "linesValid": 825,
+      "coveragePercent": 87.64,
+      "completedAtUtc": "2026-12-27T16:35:22.032412+00:00",
+      "result": "passed"
+    }
+  ],
+  "kind": "prepared-local-not-published",
+  "openApiProductionInputsMatch": true,
+  "openApiSourceRevision": "f1ee11497a6dd1af316688764cbf14aefcf2a52f"
+}

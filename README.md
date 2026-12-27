@@ -339,6 +339,17 @@ Os artefatos de CI estavam disponíveis na conferência, com retenção até 20/
 
 O [modelo e checklist comuns](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/0f52191e1b588bad1dd8178ad263c22d4039bada/docs/documentacao/README.md) orienta a revisão. Links de Infraestrutura fixam o commit local conferido e dependem da publicação dessa revisão no GitHub. A tarefa documental permanece em revisão enquanto faltar a evidência da versão entregue.
 
+### Cobertura atual por revisão — REQ-06-08
+
+Coleta local completa em 27/12/2026 no SHA `ab0ccb7b3987f94c5a08ba3d177b73b3bab5ed4b`, antes desta alteração documental. SDK 10.0.402, dotnet-coverage 18.8.0 e Docker local; sem filtro de testes, sem falhas ou ignorados. Não é evidência de uma nova execução de CI ou deploy de Hom.
+
+| Componente | Testes aprovados | Linhas cobertas / executáveis | Cobertura |
+| --- | ---: | ---: | ---: |
+| OS | 178 | 1680/1891 | 88.84% |
+| Compositor | 66 | 723/825 | 87.64% |
+
+[Relatório e reprodução](docs/evidencias/req-06-08-cobertura-local.md) · [Manifesto do pacote](docs/evidencias/req-06-08-cobertura-local.json). Pacote de revisão `coverage-os-ab0ccb7b3987f94c5a08ba3d177b73b3bab5ed4b.zip`, SHA-256 `85ed44950b3304a7322acec54218fab5acf9052ab9816b05182d20110d34547f`. Publicação/anexo na release correspondente e o link definitivo continuam pendentes.
+
 ## Instrumentação dos fluxos HTTP
 
 Verificação local da REQ-10-02: **132 testes de OS e 65 do Compositor aprovados, zero falhos/ignorados; coberturas 87,19% e 94,94%, respectivamente**.
