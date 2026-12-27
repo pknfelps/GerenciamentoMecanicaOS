@@ -8,7 +8,7 @@ O mesmo repositório contém o **Compositor**, executável de leitura com imagem
 
 ## Arquitetura e integrações
 
-[Visão geral](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/89ac6be7aa8e2ab5b0879ac2eb2869c9be5e7532/docs/arquitetura/README.md) · [Topologia e proprietários](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/89ac6be7aa8e2ab5b0879ac2eb2869c9be5e7532/docs/arquitetura/topologia.md) · [HTTP, Invoke e SQS](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/89ac6be7aa8e2ab5b0879ac2eb2869c9be5e7532/docs/arquitetura/integracoes.md)
+[Visão geral](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/0f52191e1b588bad1dd8178ad263c22d4039bada/docs/arquitetura/README.md) · [Topologia e proprietários](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/0f52191e1b588bad1dd8178ad263c22d4039bada/docs/arquitetura/topologia.md) · [HTTP, Invoke e SQS](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/0f52191e1b588bad1dd8178ad263c22d4039bada/docs/arquitetura/integracoes.md)
 
 ### Dados, chamadas e histórico
 
@@ -25,7 +25,7 @@ Tokens projetados são lidos a cada chamada para acompanhar rotação. As audiê
 
 ### Coreografia, confirmação e notificações
 
-A coreografia mantém a decisão de cada efeito junto aos dados do proprietário. OS grava estado, histórico e evento de saída na mesma transação; a confirmação recebida também participa da transação local. Consumidores deduplicam por `message_id` e conferem estado, versão e operação antes de avançar. [Fluxos completos de sucesso, revisão, recusa e compensação](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/89ac6be7aa8e2ab5b0879ac2eb2869c9be5e7532/docs/arquitetura/saga.md).
+A coreografia mantém a decisão de cada efeito junto aos dados do proprietário. OS grava estado, histórico e evento de saída na mesma transação; a confirmação recebida também participa da transação local. Consumidores deduplicam por `message_id` e conferem estado, versão e operação antes de avançar. [Fluxos completos de sucesso, revisão, recusa e compensação](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/0f52191e1b588bad1dd8178ad263c22d4039bada/docs/arquitetura/saga.md).
 
 | Etapa | Condição de avanço |
 | --- | --- |
@@ -40,7 +40,7 @@ OS publica `GenerateQuote` para Pagamento, `RepairCompleted` para Catálogo e Es
 
 Cada transição efetiva, inclusive a abertura, grava uma intenção `SendEmail`. Uma reentrega já aplicada ou superada não cria outra intenção. O publicador consulta nome/e-mail em Atendimento, prepara e persiste o envelope antes de enviá-lo, preservando destinatário, corpo e `message_id` nas tentativas. `WaitingForApproval` gera `budget_available`; os demais estados, `status_changed`, sem copiar valores financeiros. Falha de contato/consulta não desfaz a transição confirmada. SQS/SMTP operam com possibilidade de repetição; a deduplicação da transição não garante envio SMTP exatamente uma vez.
 
-Outbox tenta até cinco vezes, com intervalos de 1, 2, 4 e 8 segundos; ao esgotar, mantém `FAILED` e `last_error`. O consumidor confirma após aplicar a transação ou reconhecer repetição/etapa superada; mensagens ainda pendentes seguem a política de visibilidade/DLQ. [Retomada, redrive e compensação](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/89ac6be7aa8e2ab5b0879ac2eb2869c9be5e7532/operations/saga-recovery.md).
+Outbox tenta até cinco vezes, com intervalos de 1, 2, 4 e 8 segundos; ao esgotar, mantém `FAILED` e `last_error`. O consumidor confirma após aplicar a transação ou reconhecer repetição/etapa superada; mensagens ainda pendentes seguem a política de visibilidade/DLQ. [Retomada, redrive e compensação](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/0f52191e1b588bad1dd8178ad263c22d4039bada/operations/saga-recovery.md).
 
 ### Compositor de leitura
 
@@ -173,7 +173,7 @@ Para `GET http://127.0.0.1:8081/Orders/41414141-4141-4141-8141-414141414141/deta
 
 ### Filas SQS locais e credenciais
 
-[Guia central: iniciar, testar, guardar resultados e encerrar](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/89ac6be7aa8e2ab5b0879ac2eb2869c9be5e7532/local/saga/README.md). Com Docker Linux iniciado, na raiz de **Infraestrutura**:
+[Guia central: iniciar, testar, guardar resultados e encerrar](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/0f52191e1b588bad1dd8178ad263c22d4039bada/local/saga/README.md). Com Docker Linux iniciado, na raiz de **Infraestrutura**:
 
 ```powershell
 python local/saga/sqs.py up --include-email --smoke
@@ -302,7 +302,7 @@ $messageId = 'UUID-DA-MENSAGEM-FAILED'
 dotnet run --project src/GerenciamentoMecanicaOS --no-launch-profile -- --resume-outbox $messageId
 ```
 
-Em AWS o comando usa a mesma referência de Secret de banco do Deployment e dispensa leitura do JWT. Não recrie `message_id` nem substitua uma compensação por novo evento. [Operação da Saga](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/89ac6be7aa8e2ab5b0879ac2eb2869c9be5e7532/operations/saga-recovery.md).
+Em AWS o comando usa a mesma referência de Secret de banco do Deployment e dispensa leitura do JWT. Não recrie `message_id` nem substitua uma compensação por novo evento. [Operação da Saga](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/0f52191e1b588bad1dd8178ad263c22d4039bada/operations/saga-recovery.md).
 
 [Registro da verificação local da REQ-11-03](docs/evidencias/req-11-03-verificacao-local.md) reúne os resultados e o escopo efetivamente executado. Os artefatos completos ficam em `artifacts/req-11-03/`, ignorados pelo Git.
 
@@ -315,7 +315,7 @@ A revalidação da solução completa com Docker/PostgreSQL 16.15 e SQS local, s
 | OpenAPI de OS e do Compositor | [Contratos da revisão testada](https://github.com/pknfelps/GerenciamentoMecanicaOS/actions/runs/50666649238/artifacts/17382700745) conferidos, com SHA-256 igual ao da definição de Hom. Vínculo à release definitiva pendente. |
 | Deploy de OS e do Compositor | Deploy e rollout de [OS](https://github.com/pknfelps/GerenciamentoMecanicaOS/actions/runs/50826921951/attempts/1) e [Compositor](https://github.com/pknfelps/GerenciamentoMecanicaOS/actions/runs/50836637445/attempts/1) confirmados em Hom. SHA e digest detalhados abaixo. |
 | Integração SQS/ambiente | Suítes locais aprovadas. Em Hom, [BDD integrado](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/actions/runs/50944499614) e fluxo distribuído conferidos. Permanecem os aceites gerais de identidade e ciclo do ambiente. |
-| Postman/Swagger central | Coleção central validada em Hom pela REQ-11-09. Pendentes a integração da correção do layout nativo e o Swagger da release (REQ-11-10). |
+| Postman e Swagger centrais | [Coleção nativa e lock do candidato](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/tree/0f52191e1b588bad1dd8178ad263c22d4039bada/postman) e [Swagger público](https://pknfelps.github.io/GerenciamentoMecanicaInfraestrutura/) disponíveis. Candidato fase4-2026-12-27-rc1 com 43 operações; o aceite integrado anterior e as revisões de Hom abaixo permanecem históricos. Vínculo à release final pendente. |
 
 ### Evidências da revisão implantada em Hom (21/12/2026)
 
@@ -337,7 +337,7 @@ A cobertura principal da CI é a de OS (Cobertura). A do Compositor foi calculad
 
 Os artefatos de CI estavam disponíveis na conferência, com retenção até 20/03/2027. Os hashes foram conferidos e as cópias foram preservadas localmente. A vinculação à release definitiva e a preservação nela permanecem pendentes. O Gateway avaliado segue no mesmo deployment.
 
-O [modelo e checklist comuns](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/89ac6be7aa8e2ab5b0879ac2eb2869c9be5e7532/docs/documentacao/README.md) orienta a revisão. Links de Infraestrutura fixam o commit local conferido e dependem da publicação dessa revisão no GitHub. A tarefa documental permanece em revisão enquanto faltar a evidência da versão entregue.
+O [modelo e checklist comuns](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/0f52191e1b588bad1dd8178ad263c22d4039bada/docs/documentacao/README.md) orienta a revisão. Links de Infraestrutura fixam o commit local conferido e dependem da publicação dessa revisão no GitHub. A tarefa documental permanece em revisão enquanto faltar a evidência da versão entregue.
 
 ## Instrumentação dos fluxos HTTP
 
@@ -361,3 +361,8 @@ Cada mensagem processada gera um span Consumer em Mecanica.Inbox, com nome fixo 
 O span preserva messaging.message.id com o UUID técnico do SQS, message_id com o identificador do envelope, order_id e o resultado acknowledged/retry/failed/cancelled. Identificadores entram em logs/traces. Baggage, tracestate, atributos livres, conteúdo da mensagem e detalhes de exceção são sanitizados na exportação. As métricas conservam suas dimensões fechadas.
 
 As regressões cobrem o PollOnceAsync, o contexto válido/ausente/inválido, falha no ACK, retentativa, restauração do contexto ambiente e sanitização. A suíte completa usa o perfil SQS local e as dependências Docker documentadas acima. O aceite de correlação no New Relic real permanece para o próximo provisionamento de Hom.
+
+
+### Vínculos da documentação — REQ-11-11
+
+Na conferência de 27/12/2026, as referências comuns foram corrigidas para um commit publicado de Infraestrutura; o commit anterior retornava 404 no GitHub. A coleção nativa já está integrada e o Swagger público apresenta o candidato fase4-2026-12-27-rc1. A mudança é somente documental, sem novo build/teste/deploy da aplicação. Os relatórios e digests históricos acima continuam associados às revisões efetivamente testadas/implantadas; não comprovam um rollout do código atual. Releases e aceites da versão final permanecem pendentes. [Checklist e auditoria](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/0f52191e1b588bad1dd8178ad263c22d4039bada/docs/documentacao/checklist-artefatos.md).
