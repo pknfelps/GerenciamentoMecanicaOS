@@ -1,7 +1,6 @@
 using Amazon;
 using Amazon.SecretsManager;
 using Amazon.SecretsManager.Model;
-using GerenciamentoMecanica.Authentication;
 using Npgsql;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -12,30 +11,29 @@ internal static class AwsRuntimeSecrets
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
-    internal static Task ConfigureAsync(ConfigurationManager configuration, bool readJwt = true) =>
-        ConfigureAsync(configuration, region => new AmazonSecretsManagerClient(region), readJwt);
+    internal static Task ConfigureAsync(ConfigurationManager configuration) =>
+        ConfigureAsync(configuration, region => new AmazonSecretsManagerClient(region));
 
     internal static async Task ConfigureAsync(ConfigurationManager configuration,
-        Func<RegionEndpoint, IAmazonSecretsManager> createClient, bool readJwt = true)
+        Func<RegionEndpoint, IAmazonSecretsManager> createClient)
     {
         var databaseSecretId = configuration["Runtime:DatabaseSecretId"];
-        var jwtSecretId = readJwt ? configuration["Runtime:JwtSecretId"] : null;
-        if (databaseSecretId is null && jwtSecretId is null)
+        if (databaseSecretId is null)
             return;
 
-        if (string.IsNullOrWhiteSpace(databaseSecretId) || (readJwt && string.IsNullOrWhiteSpace(jwtSecretId)))
-            throw new InvalidOperationException("Configure the runtime secret IDs required for this operation.");
+        if (string.IsNullOrWhiteSpace(databaseSecretId))
+            throw new InvalidOperationException("Configure Runtime:DatabaseSecretId.");
 
         var regionName = configuration["AWS_REGION"] ?? "us-east-1";
         using var client = createClient(RegionEndpoint.GetBySystemName(regionName));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
 
-        var values = await ReadAsync(client, databaseSecretId, jwtSecretId, timeout.Token);
+        var values = await ReadAsync(client, databaseSecretId, timeout.Token);
         configuration.AddInMemoryCollection(values);
     }
 
     internal static async Task<Dictionary<string, string?>> ReadAsync(
-        IAmazonSecretsManager client, string databaseSecretId, string? jwtSecretId, CancellationToken cancellationToken)
+        IAmazonSecretsManager client, string databaseSecretId, CancellationToken cancellationToken)
     {
         var database = await ReadSecretAsync<DatabaseSecret>(client, databaseSecretId, cancellationToken);
 
@@ -60,9 +58,6 @@ internal static class AwsRuntimeSecrets
         {
             ["ConnectionStrings:DefaultConnection"] = connection.ConnectionString
         };
-        if (jwtSecretId is not null)
-            values["Jwt:Key"] = await RuntimeJwtSecret.ReadAsync(client, jwtSecretId, cancellationToken);
-
         return values;
     }
 

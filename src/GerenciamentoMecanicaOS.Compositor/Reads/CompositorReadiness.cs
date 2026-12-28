@@ -2,13 +2,10 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace GerenciamentoMecanicaOS.Compositor.Reads;
 
-internal sealed class CompositorReadiness(IServiceProvider services, IConfiguration configuration) : IHealthCheck
+internal sealed class CompositorReadiness(IServiceProvider services) : IHealthCheck
 {
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken)
     {
-        if (!CompositorIdentity.IsConfigured(configuration))
-            return HealthCheckResult.Unhealthy("User identity is unavailable.");
-
         try
         {
             if (await services.GetRequiredService<IOrderReader>().IsReadyAsync(cancellationToken))

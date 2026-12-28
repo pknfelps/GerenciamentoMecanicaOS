@@ -17,9 +17,6 @@ configMapGenerator:
     literals:
       - ASPNETCORE_ENVIRONMENT=Staging
       - Runtime__DatabaseSecretId=/mecanica/hom/database/os
-      - Runtime__JwtSecretId=/mecanica/hom/base/jwt
-      - Jwt__Issuer=mecanica-hom-auth
-      - Jwt__Audience=mecanica-hom-api
       - Inbox__QueueName=mecanica-hom-os-inbox
       - Outbox__QueueNames__GenerateQuote=mecanica-hom-pagamento-inbox
       - Outbox__QueueNames__RepairCompleted=mecanica-hom-catalogo-estoque-inbox

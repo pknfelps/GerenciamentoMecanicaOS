@@ -26,7 +26,7 @@ public sealed class ReadClientsTests
     }
 
     [Test]
-    public async Task ReadinessRequiresUserIdentityConfiguration()
+    public async Task ReadinessRequiresTheOrdersDependency()
     {
         await using var host = new WebApplicationFactory<Program>();
         using var client = host.CreateClient();

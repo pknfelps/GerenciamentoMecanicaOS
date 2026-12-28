@@ -17,9 +17,6 @@ configMapGenerator:
     literals:
       - ASPNETCORE_ENVIRONMENT=Production
       - Runtime__DatabaseSecretId=/mecanica/prd/database/os
-      - Runtime__JwtSecretId=/mecanica/prd/base/jwt
-      - Jwt__Issuer=mecanica-prd-auth
-      - Jwt__Audience=mecanica-prd-api
       - Inbox__QueueName=mecanica-prd-os-inbox
       - Outbox__QueueNames__GenerateQuote=mecanica-prd-pagamento-inbox
       - Outbox__QueueNames__RepairCompleted=mecanica-prd-catalogo-estoque-inbox

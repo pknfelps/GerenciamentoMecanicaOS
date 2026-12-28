@@ -1,3 +1,4 @@
+using GerenciamentoMecanica.GatewayTesting;
 using GerenciamentoMecanica.Observability;
 using GerenciamentoMecanica.SignalTesting;
 using System.IdentityModel.Tokens.Jwt;
@@ -272,6 +273,7 @@ public partial class OrdersFlowTests
             using var httpHost = new TestHost(connectionString, transport, tokenFile);
             using var httpClient = httpHost.CreateClient();
             httpClient.DefaultRequestHeaders.Authorization = client.DefaultRequestHeaders.Authorization;
+            httpClient.SetGatewayUser(client.DefaultRequestHeaders.GetValues("X-Mecanica-User-Role").Single(), Guid.Parse(client.DefaultRequestHeaders.GetValues("X-Mecanica-User-Id").Single()));
             await using var database = new NpgsqlConnection(connectionString);
             var ordersBefore = await database.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM orders");
             using var response = await httpClient.PostAsJsonAsync("/Orders", new { customerId, vehicleId });
@@ -791,6 +793,7 @@ public partial class OrdersFlowTests
 
     private void UseToken(string role, Guid identity)
     {
+        client.SetGatewayUser(role, identity);
         var credentials = new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(TestHost.Key)), SecurityAlgorithms.HmacSha256);
         var token = new JwtSecurityToken(TestHost.Issuer, TestHost.Audience,
             [new(ClaimTypes.Role, role), new(ClaimTypes.NameIdentifier, identity.ToString())],
@@ -828,6 +831,7 @@ public partial class OrdersFlowTests
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
+            builder.ConfigureServices(services => services.AddSingleton<Microsoft.AspNetCore.Hosting.IStartupFilter, GerenciamentoMecanica.GatewayTesting.GatewayTestListener>());
             builder.UseSetting("ConnectionStrings:DefaultConnection", connection);
             builder.UseSetting("Jwt:Key", Key);
             builder.UseSetting("Jwt:Issuer", Issuer);

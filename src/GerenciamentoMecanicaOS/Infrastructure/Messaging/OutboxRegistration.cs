@@ -44,7 +44,7 @@ internal static class OutboxRegistration
             return 2;
         }
 
-        await AwsRuntimeSecrets.ConfigureAsync(configuration, readJwt: false);
+        await AwsRuntimeSecrets.ConfigureAsync(configuration);
         var connection = configuration.GetConnectionString("DefaultConnection")
             ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
         await using var dataSource = NpgsqlDataSource.Create(connection);
