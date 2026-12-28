@@ -105,13 +105,10 @@ COMMIT;
 \q
 ```
 
-### Iniciar OS, gerar JWT local e consultar status
+### Iniciar OS e consultar status com contexto local do Gateway
 
 ```powershell
 $env:ConnectionStrings__DefaultConnection = "Host=127.0.0.1;Port=$env:PGPORT;Database=mecanica_os;Username=mecanica_os_app;Password=os-app-local;SSL Mode=Disable"
-$env:Jwt__Issuer = 'os-local'
-$env:Jwt__Audience = 'os-local'
-$env:Jwt__Key = 'os-local-only-signing-key-at-least-32-characters'
 $env:Inbox__Enabled = 'false'
 $env:Outbox__Enabled = 'false'
 Remove-Item Env:Runtime__DatabaseSecretId,Env:Runtime__JwtSecretId,Env:Attendance__BaseUrl,Env:Attendance__ServiceAccountTokenFile,Env:CatalogStock__BaseUrl,Env:CatalogStock__ServiceAccountTokenFile -ErrorAction SilentlyContinue
@@ -121,55 +118,42 @@ dotnet run --project src/GerenciamentoMecanicaOS --no-launch-profile -- --urls h
 
 As integrações de cadastro/reserva estão ausentes nesse exemplo; o host atende à leitura do status pelo mecânico e às probes, mas abrir/editar uma OS exige dependências válidas. Customer titular ainda precisa ser confirmado em Atendimento. `SSL Mode=Disable` se limita ao PostgreSQL local; RDS usa CA e hostname verificados.
 
-Em outro terminal, confira as probes e gere um JWT exclusivo do ensaio local com os mesmos parâmetros do host:
+Em outro terminal, confira as probes e simule o contexto do Gateway no host isolado em loopback:
 
 ```powershell
 Invoke-RestMethod http://127.0.0.1:8080/health/startup
 Invoke-RestMethod http://127.0.0.1:8080/health/live
 Invoke-RestMethod http://127.0.0.1:8080/health/ready
-function ConvertTo-LocalBase64Url([byte[]]$Value) {
-    [Convert]::ToBase64String($Value).TrimEnd('=').Replace('+','-').Replace('/','_')
-}
-$localKey = 'os-local-only-signing-key-at-least-32-characters'
-$localHeader = ConvertTo-LocalBase64Url ([Text.Encoding]::UTF8.GetBytes('{"alg":"HS256","typ":"JWT"}'))
-$localClaims = @{ sub=[guid]::NewGuid().ToString(); role='Mechanic'; iss='os-local'; aud='os-local'; exp=[DateTimeOffset]::UtcNow.AddMinutes(10).ToUnixTimeSeconds() } | ConvertTo-Json -Compress
-$localPayload = ConvertTo-LocalBase64Url ([Text.Encoding]::UTF8.GetBytes($localClaims))
-$localUnsigned = "$localHeader.$localPayload"
-$localSigner = [Security.Cryptography.HMACSHA256]::new([Text.Encoding]::UTF8.GetBytes($localKey))
-try { $localSignature = ConvertTo-LocalBase64Url ($localSigner.ComputeHash([Text.Encoding]::UTF8.GetBytes($localUnsigned))) }
-finally { $localSigner.Dispose() }
-$localHeaders = @{ Authorization="Bearer $localUnsigned.$localSignature" }
+# Contexto sintetico do Gateway: somente neste host isolado em loopback.
+$localHeaders = @{ 'X-Mecanica-User-Id'='d6221a66-8114-4d0b-b088-397b8d0d5393'; 'X-Mecanica-User-Role'='Mechanic' }
 Invoke-RestMethod 'http://127.0.0.1:8080/Orders/41414141-4141-4141-8141-414141414141/status' -Headers $localHeaders
 ```
 
-Esperado: probes com HTTP 200/`Healthy` e status com HTTP 200, `id` da fixture e `status: Received`. Sem Bearer, status retorna 401. As probes startup/live verificam processo; ready verifica PostgreSQL/schema/inbox/outbox, sem afirmar disponibilidade de SQS. Encerre o host com `Ctrl+C`.
+Esperado: probes com HTTP 200/`Healthy` e status com HTTP 200, `id` da fixture e `status: Received`. Sem o contexto do Gateway, status retorna 401. As probes startup/live verificam processo; ready verifica PostgreSQL/schema/inbox/outbox, sem afirmar disponibilidade de SQS. Encerre o host com `Ctrl+C`.
 
 ### Iniciar o Compositor e conferir seus limites
 
-Em terminal separado, mantendo a API OS acima disponível:
+Em terminal separado, mantendo OS em 127.0.0.1:8080, use outro endereço de loopback para conservar a porta física 8080 do contexto de Gateway:
 
 ```powershell
-$env:Jwt__Issuer = 'os-local'
-$env:Jwt__Audience = 'os-local'
-$env:Jwt__Key = 'os-local-only-signing-key-at-least-32-characters'
 Remove-Item Env:Runtime__JwtSecretId -ErrorAction SilentlyContinue
 $env:ReadServices__Orders = 'http://127.0.0.1:8080'
 $env:ReadServices__Attendance = 'http://127.0.0.1:8082'
 $env:ReadServices__CatalogStock = 'http://127.0.0.1:8083'
 $env:ReadServices__Payment = 'http://127.0.0.1:8084'
-dotnet run --project src/GerenciamentoMecanicaOS.Compositor --no-launch-profile -- --urls http://127.0.0.1:8081
+dotnet run --project src/GerenciamentoMecanicaOS.Compositor --no-launch-profile -- --urls http://127.0.0.2:8080
 ```
 
-As portas 8082–8084 indicam onde disponibilizar fontes locais/simuladas; o comando não as inicia. `/health/startup` e `/health/live` do Compositor retornam 200. `/health/ready` exige identidade configurada e HTTP 200 da readiness de OS; não prova acesso aos detalhes internos ou às fontes complementares.
+As portas 8082–8084 indicam onde disponibilizar fontes locais/simuladas; o comando não as inicia. `/health/startup` e `/health/live` do Compositor retornam 200. `/health/ready` exige configuração de acesso ao serviço OS e HTTP 200 da readiness de OS; não prova acesso aos detalhes internos ou às fontes complementares.
 
 As APIs reais autorizam leituras internas por ServiceAccount/TokenReview. Um JWT Mechanic do usuário não substitui o token de serviço do chamador. Em Kubernetes, configure arquivos absolutos em `ReadServices__ServiceAccountTokens__Orders`, `Attendance`, `CatalogStock` e `Payment`, audiências corretas e CA interna. Em loopback, fontes simuladas podem aceitar chamadas sem esse token; a suíte do Compositor já fornece essas respostas simuladas.
 
 ```powershell
-Invoke-RestMethod http://127.0.0.1:8081/health/ready
+Invoke-RestMethod http://127.0.0.2:8080/health/ready
 dotnet test tests/GerenciamentoMecanicaOS.Compositor.Tests -c Release --logger 'trx;LogFileName=compositor.trx' --results-directory artifacts/test-results/compositor
 ```
 
-Para `GET http://127.0.0.1:8081/Orders/41414141-4141-4141-8141-414141414141/details`, sem Bearer o resultado esperado é 401. Com Mechanic, mas sem acesso interno autorizado à API OS real, o resultado é 503. Os casos de detalhe completo/parcial, paginação, busca e falhas das fontes são verificados pela suíte com HTTP simulado. A aplicação e os testes do Compositor dispensam PostgreSQL próprio e Docker.
+Para `GET http://127.0.0.2:8080/Orders/41414141-4141-4141-8141-414141414141/details`, sem contexto do Gateway o resultado esperado é 401. Com contexto Mechanic, mas sem acesso interno autorizado à API OS real, o resultado é 503. Os casos de detalhe completo/parcial, paginação, busca e falhas das fontes são verificados pela suíte com HTTP simulado. A aplicação e os testes do Compositor dispensam PostgreSQL próprio e Docker.
 
 ### Filas SQS locais e credenciais
 
@@ -255,7 +239,7 @@ kubectl kustomize deploy/kubernetes/compositor/overlays/prd
 
 O deploy seleciona revisão/CI aprovada e aplica a imagem por digest, verificando Deployment, ReplicaSet e Pods prontos. OS executa Job PostgreSQL com `Init.sql`, `GrantApplicationAccess.sql` e `VerifyReadiness.sql` antes do rollout. O Compositor não tem Job de banco. A disponibilidade das filas/dados deve ser preparada pelo proprietário antes do deploy; os workflows de workload não aplicam automaticamente o Terraform de filas.
 
-OS lê Secrets `/mecanica/<ambiente>/database/os` e `/mecanica/<ambiente>/base/jwt`; Compositor lê somente o JWT. As imagens validam HTTPS interno/RDS conforme suas configurações. A base mantém namespaces, CA/TLS, NetworkPolicies, NLB/listeners/targets e Pod Identity. O ingresso é 8082 → NodePort 30082 → OS/8080 e 8085 → 30085 → Compositor/8080; APIs internas de negócio usam ClusterIP/8443. O Compositor é chamador dessas APIs, sem receptor de negócio 8443.
+OS lê somente a própria credencial `/mecanica/<ambiente>/database/os`; Compositor não lê Secrets nem requer chave JWT. As imagens validam HTTPS interno/RDS conforme suas configurações. A base mantém namespaces, CA/TLS, NetworkPolicies, NLB/listeners/targets e Pod Identity. O ingresso é 8082 → NodePort 30082 → OS/8080 e 8085 → 30085 → Compositor/8080; APIs internas de negócio usam ClusterIP/8443. O Compositor é chamador dessas APIs, sem receptor de negócio 8443.
 
 O [descarte](deploy/DESTROY.md) de OS tem fases `workload` e `resources` (fila/DLQ). O Compositor possui descarte somente de workload. Ambos dependem da remoção do Gateway/VPC Link; os dados exigem os demais consumidores ausentes. O procedimento preserva o namespace da base e a camada persistente conforme a topologia.
 
@@ -389,3 +373,7 @@ Os contratos da REQ-09-12 distinguem base, dados, aplicações e entrada públic
 ## Coordenação do ciclo de ambiente
 
 A [preparação da REQ-08-10](docs/evidencias/req-08-10-coordenacao.md) integra as entradas proprietárias ao coordenador com revisão congelada e trava global. O aceite integrado fica para o próximo ciclo autorizado de Hom.
+
+## Autenticação por contexto do Gateway — REQ-03-22
+
+O runtime aceita um UUID e um papel reconhecido, únicos, somente no listener HTTP/8080. O ingresso desse listener é restrito ao NLB privado. HTTPS/8443 mantém ServiceAccount/TokenReview e rejeita contexto de usuário. Não há validação local ou leitura do segredo de assinatura JWT nos microsserviços. [Contrato, limites e validações locais](docs/evidencias/req-03-22-contexto-gateway.md). O aceite real depende do próximo deploy autorizado de Hom.

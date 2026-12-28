@@ -1,3 +1,4 @@
+using GerenciamentoMecanica.GatewayTesting;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
@@ -61,7 +62,8 @@ public sealed class InternalServiceTransportTests
             builder.Services.AddWorkloadAuthorization();
             builder.Services.AddHttpClient(TokenReviewer.ClientName).ConfigurePrimaryHttpMessageHandler(() => review);
             await using var app = builder.Build();
-            app.UseAuthentication();
+            app.UseGatewayTestListener();
+        app.UseAuthentication();
             app.UseAuthorization();
             app.MapGet("/internal/orders/id", () => "authorized").RequireAuthorization(WorkloadAuthorization.OrderRead);
             await app.StartAsync();

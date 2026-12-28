@@ -254,13 +254,13 @@ public sealed class OrderCompositionTests
     }
 
     [Test]
-    public async Task AnUnavailableAuthenticatorReturns503AndCannotBeReplacedByUserHeaders()
+    public async Task UnrecognizedUserHeadersCannotReplaceTheGatewayContext()
     {
         await using var host = new WebApplicationFactory<Program>();
         using var client = host.CreateClient();
         client.DefaultRequestHeaders.Add("X-Role", "Mechanic");
         using var response = await client.GetAsync(DetailPath);
-        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
     }
 
     [Test]
@@ -497,12 +497,12 @@ public sealed class OrderCompositionTests
 
     [TestCase("Mechanic", "Mechanic", "match", HttpStatusCode.OK)]
     [TestCase("Customer", "Customer", "match", HttpStatusCode.Forbidden)]
-    [TestCase("Customer", "Mechanic", "match", HttpStatusCode.Unauthorized)]
-    [TestCase("Mechanic", "Mechanic", "wrong-id", HttpStatusCode.Unauthorized)]
+    [TestCase("Customer", "Mechanic", "match", HttpStatusCode.OK)]
+    [TestCase("Mechanic", "Mechanic", "wrong-id", HttpStatusCode.OK)]
     [TestCase("Mechanic", "Mechanic", "duplicate", HttpStatusCode.Unauthorized)]
     [TestCase("Mechanic", "Mechanic", "id-missing", HttpStatusCode.Unauthorized)]
-    [TestCase(null, "Mechanic", "match", HttpStatusCode.Unauthorized)]
-    public async Task GatewayContextIsCorroboratedAndDownstreamUsesOnlyServiceIdentity(
+    [TestCase(null, "Mechanic", "match", HttpStatusCode.OK)]
+    public async Task GatewayContextIsAuthoritativeAndDownstreamUsesOnlyServiceIdentity(
         string? jwtRole, string headerRole, string identity, HttpStatusCode expected)
     {
         var calls = 0;
@@ -515,6 +515,8 @@ public sealed class OrderCompositionTests
             return Task.FromResult(Page(1, 20, 0));
         });
         using var client = jwtRole is null ? host.CreateClient() : host.CreateActorClient(jwtRole, CustomerId);
+        client.DefaultRequestHeaders.Remove("X-Mecanica-User-Id");
+        client.DefaultRequestHeaders.Remove("X-Mecanica-User-Role");
         using var request = new HttpRequestMessage(HttpMethod.Get, "/Orders/operational");
         if (identity != "id-missing")
             request.Headers.Add("X-Mecanica-User-Id", (identity == "wrong-id" ? VehicleId : CustomerId).ToString("D"));

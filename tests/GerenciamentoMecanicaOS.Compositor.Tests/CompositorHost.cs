@@ -1,3 +1,4 @@
+using GerenciamentoMecanica.GatewayTesting;
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Headers;
@@ -29,6 +30,7 @@ internal sealed class CompositorHost(Func<HttpRequestMessage, CancellationToken,
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+            builder.ConfigureServices(services => services.AddSingleton<Microsoft.AspNetCore.Hosting.IStartupFilter, GerenciamentoMecanica.GatewayTesting.GatewayTestListener>());
         builder.UseSetting("Jwt:Issuer", Issuer);
         builder.UseSetting("Jwt:Audience", Audience);
         builder.UseSetting("Jwt:Key", Encoding.UTF8.GetString(SigningKey.Key));
@@ -47,6 +49,7 @@ internal sealed class CompositorHost(Func<HttpRequestMessage, CancellationToken,
         var token = new JwtSecurityToken(Issuer, Audience, claims, now.AddMinutes(-1), now.AddMinutes(3),
             new SigningCredentials(SigningKey, SecurityAlgorithms.HmacSha256));
         var client = CreateClient();
+        client.SetGatewayUser(role, userId ?? Guid.NewGuid());
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", new JwtSecurityTokenHandler().WriteToken(token));
         return client;
     }

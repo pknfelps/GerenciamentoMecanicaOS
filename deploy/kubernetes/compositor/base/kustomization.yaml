@@ -10,6 +10,7 @@ resources:
 configMapGenerator:
   - name: compositor-runtime
     literals:
+      - ASPNETCORE_HTTP_PORTS=8080
       - AWS_REGION=us-east-1
       - AWS_EC2_METADATA_DISABLED=true
       - InternalTls__CaFile=/etc/mecanica/internal-ca/ca.crt

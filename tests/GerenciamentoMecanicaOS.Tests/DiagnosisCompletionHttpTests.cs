@@ -1,3 +1,4 @@
+using GerenciamentoMecanica.GatewayTesting;
 using Dapper;
 using Npgsql;
 using System.Net;
@@ -39,6 +40,7 @@ public partial class OrdersFlowTests
             using var stockHost = new TestHost(connectionString, catalogStock: transport, stockTokenFile: tokenFile);
             using var mechanic = stockHost.CreateClient();
             mechanic.DefaultRequestHeaders.Authorization = client.DefaultRequestHeaders.Authorization;
+            mechanic.SetGatewayUser(client.DefaultRequestHeaders.GetValues("X-Mecanica-User-Role").Single(), Guid.Parse(client.DefaultRequestHeaders.GetValues("X-Mecanica-User-Id").Single()));
             await using var database = new NpgsqlConnection(connectionString);
             var closing = mechanic.PatchAsync(path, null);
             StockHttpCall firstLock;
@@ -119,6 +121,7 @@ public partial class OrdersFlowTests
             using var stockHost = new TestHost(connectionString, catalogStock: transport, stockTokenFile: tokenFile);
             using var mechanic = stockHost.CreateClient();
             mechanic.DefaultRequestHeaders.Authorization = client.DefaultRequestHeaders.Authorization;
+            mechanic.SetGatewayUser(client.DefaultRequestHeaders.GetValues("X-Mecanica-User-Role").Single(), Guid.Parse(client.DefaultRequestHeaders.GetValues("X-Mecanica-User-Id").Single()));
 
             using var rejected = await mechanic.PatchAsync(path, null);
             var problem = await ExpectReservationProblem(rejected, HttpStatusCode.Conflict, "RESERVATION_ITEMS_MISMATCH");

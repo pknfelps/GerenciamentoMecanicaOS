@@ -1,3 +1,4 @@
+using GerenciamentoMecanica.GatewayTesting;
 using Dapper;
 using GerenciamentoMecanicaOS.Domain;
 using GerenciamentoMecanicaOS.Infrastructure;
@@ -44,6 +45,7 @@ public partial class OrdersFlowTests
             using var stockHost = new TestHost(connectionString, catalogStock: transport, stockTokenFile: tokenFile);
             using var mechanic = stockHost.CreateClient();
             mechanic.DefaultRequestHeaders.Authorization = client.DefaultRequestHeaders.Authorization;
+            mechanic.SetGatewayUser(client.DefaultRequestHeaders.GetValues("X-Mecanica-User-Role").Single(), Guid.Parse(client.DefaultRequestHeaders.GetValues("X-Mecanica-User-Id").Single()));
             using var initial = await mechanic.PostAsJsonAsync(path, new { id = MaterialId, value = 1 });
             Assert.That(initial.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
@@ -131,6 +133,7 @@ public partial class OrdersFlowTests
             using var stockHost = new TestHost(connectionString, catalogStock: transport, stockTokenFile: tokenFile);
             using var mechanic = stockHost.CreateClient();
             mechanic.DefaultRequestHeaders.Authorization = client.DefaultRequestHeaders.Authorization;
+            mechanic.SetGatewayUser(client.DefaultRequestHeaders.GetValues("X-Mecanica-User-Role").Single(), Guid.Parse(client.DefaultRequestHeaders.GetValues("X-Mecanica-User-Id").Single()));
 
             var confirmedRejection = scenario == "confirmed-rejection";
             var request = new { id = MaterialId, value = 2 };

@@ -7,12 +7,11 @@ using System.Text.Json;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceObservability("mecanica-compositor");
-await CompositorRuntime.ConfigureAsync(builder.Configuration);
 builder.Services.AddHealthChecks()
     .AddCheck<CompositorReadiness>("orders", tags: ["ready"], timeout: TimeSpan.FromSeconds(2));
 builder.Services.AddOrderReadClients();
 builder.Services.AddScoped<OrderComposition>();
-builder.Services.AddCompositorIdentity(builder.Configuration);
+builder.Services.AddCompositorIdentity();
 builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower);
 
 builder.Services.AddPublicOpenApi(OrderOpenApi.Configure);

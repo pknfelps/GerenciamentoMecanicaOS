@@ -27,4 +27,11 @@
   <PropertyGroup>
     <DefineConstants>$(DefineConstants);POSTGRES_TELEMETRY</DefineConstants>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/GatewayTestListener.cs" Link="Authentication/GatewayTestListener.cs" />
+    <Compile Include="../Shared/GatewayUserIdentityTests.cs" Link="Authentication/GatewayUserIdentityTests.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.0.1" />
+  </ItemGroup>
 </Project>
