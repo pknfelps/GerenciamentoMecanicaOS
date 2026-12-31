@@ -1,0 +1,162 @@
+{
+  "schemaVersion": 1,
+  "requirement": "REQ-08-12",
+  "repository": "pknfelps/GerenciamentoMecanicaOS",
+  "candidateAtPreparation": "e6289805e0598a7c4f2b75574b4c1b0a69d921c8",
+  "finalTagTarget": null,
+  "finalVersion": null,
+  "deployments": [
+    {
+      "component": "os",
+      "repository": "pknfelps/GerenciamentoMecanicaOS",
+      "commit": "920ca2ba2e04214ce8f276d22bf3142d618ec4d0",
+      "deployment": "os/os",
+      "imageDigest": "sha256:4b6b37de23bcd0cc124fa6f8cc63d9e97ff0767974f3df0653f1b5ed8324d3a5",
+      "deploymentRevision": "1",
+      "workflowRun": "https://github.com/pknfelps/GerenciamentoMecanicaOS/actions/runs/52364018830/attempts/1",
+      "ci": {
+        "run": "https://github.com/pknfelps/GerenciamentoMecanicaOS/actions/runs/52307176171/attempts/1",
+        "testedCommit": "9037a73e8b6a4c864fc74e87925f14650c32eb4f",
+        "pullRequest": 29,
+        "coverageReport": "https://github.com/pknfelps/GerenciamentoMecanicaOS/actions/runs/52307176171/artifacts/18055006951",
+        "lineCoverage": 89.69,
+        "testsPassed": 286,
+        "qualityGate": "passed"
+      },
+      "rollout": "verified"
+    },
+    {
+      "component": "compositor",
+      "repository": "pknfelps/GerenciamentoMecanicaOS",
+      "commit": "920ca2ba2e04214ce8f276d22bf3142d618ec4d0",
+      "deployment": "compositor/compositor",
+      "imageDigest": "sha256:53b1d0b474bd0e6f7341ea1a76433e0ed8836478b9164f84c0a150b7e76ddab0",
+      "deploymentRevision": "1",
+      "workflowRun": "https://github.com/pknfelps/GerenciamentoMecanicaOS/actions/runs/52366271041/attempts/1",
+      "ci": {
+        "run": "https://github.com/pknfelps/GerenciamentoMecanicaOS/actions/runs/52307176171/attempts/1",
+        "testedCommit": "9037a73e8b6a4c864fc74e87925f14650c32eb4f",
+        "pullRequest": 29,
+        "coverageReport": "https://github.com/pknfelps/GerenciamentoMecanicaOS/actions/runs/52307176171/artifacts/18055006951",
+        "lineCoverage": 89.69,
+        "testsPassed": 286,
+        "qualityGate": "passed"
+      },
+      "rollout": "verified"
+    }
+  ],
+  "coverage": {
+    "component": "os",
+    "repository": "pknfelps/GerenciamentoMecanicaOS",
+    "testedRevision": "9037a73e8b6a4c864fc74e87925f14650c32eb4f",
+    "sourceTree": "b1583f9abae3b38fa06d9617bb97e3c83750a675",
+    "candidateRevision": "9eb04010a1cde7d238f5cb0150100f3c89d40ef2",
+    "candidateTree": "c8629f7e79c054797a56ca08a5bf7f822d873cca",
+    "coverageInputsEqual": true,
+    "changedPathsOutsideCoverageInputs": [
+      ".github/workflows/deploy-compositor.yml",
+      ".github/workflows/deploy.yml",
+      "docs/evidencias/req-09-02-workflows.md"
+    ],
+    "sourceArtifact": {
+      "artifactId": 18055006951,
+      "name": "coverage-9037a73e8b6a4c864fc74e87925f14650c32eb4f",
+      "runId": 52307176171,
+      "attempt": 1,
+      "sha256": "e368503eed43fac1ce5d0dd24c40f0940d470a0e88eb0fbb81db7325c152a28e",
+      "bytes": 224969,
+      "url": "https://github.com/pknfelps/GerenciamentoMecanicaOS/actions/runs/52307176171/artifacts/18055006951",
+      "retrievedEarlierAndRevalidatedLocally": true
+    },
+    "profiles": [
+      {
+        "component": "os",
+        "directory": "standard",
+        "assembly": "GerenciamentoMecanicaOS",
+        "kind": "archived-original-CI",
+        "linesCovered": 1662,
+        "linesValid": 1853,
+        "coveragePercent": 89.69,
+        "testsPassed": 199,
+        "suiteTestsPassed": 286
+      },
+      {
+        "component": "compositor",
+        "directory": "compositor",
+        "assembly": "GerenciamentoMecanicaOS.Compositor",
+        "kind": "derived-from-collected-CI-module-not-a-new-execution",
+        "linesCovered": 654,
+        "linesValid": 753,
+        "coveragePercent": 86.85,
+        "nativeLinesCovered": 758,
+        "nativeLinesTotal": 925,
+        "nativeCoveragePercent": "81.95",
+        "testsPassed": 87,
+        "suiteTestsPassed": 87
+      }
+    ],
+    "kind": "prepared-from-archived-ci-not-published",
+    "asset": "coverage-os-9037a73e8b6a4c864fc74e87925f14650c32eb4f.zip",
+    "sha256": "c805afefda0aa6580885782c59551eb2806502a8dfacd04710634a30bce4e538",
+    "bytes": 521002,
+    "entries": 17
+  },
+  "coverageInputCorrespondence": {
+    "component": "os",
+    "coverageTestedRevision": "9037a73e8b6a4c864fc74e87925f14650c32eb4f",
+    "previouslyComparedCandidate": "9eb04010a1cde7d238f5cb0150100f3c89d40ef2",
+    "candidateAtPreparation": "e6289805e0598a7c4f2b75574b4c1b0a69d921c8",
+    "additionalChangedPaths": [
+      "README.md",
+      "docs/evidencias/req-06-08-cobertura-atual.json",
+      "docs/evidencias/req-06-08-cobertura-atual.md"
+    ],
+    "coverageInputsStillEqual": true
+  },
+  "cycleAsset": {
+    "file": "evidence-hom-cycle-2026-12-31.zip",
+    "sha256": "3a83dffc1e8bfca037c212fa509d5e99bec2ee4c380d7bd4d253f79067054d5e",
+    "bytes": 71076,
+    "entries": 64,
+    "repository": "pknfelps/GerenciamentoMecanicaInfraestrutura",
+    "kind": "cycle",
+    "localPath": "artifacts/req-08-12/release-assets/evidence-hom-cycle-2026-12-31.zip",
+    "releaseUrl": null,
+    "downloadUrl": null,
+    "publication": "pending-authorization"
+  },
+  "publication": "pending-authorization",
+  "releaseUrl": null,
+  "bddRun": "https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/actions/runs/52976524093",
+  "cycleReportDocument": {
+    "url": "https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/152c4faa58f69d7be21559b6a168848a7f6d51fc/docs/evidencias/req-08-12.md",
+    "commit": "152c4faa58f69d7be21559b6a168848a7f6d51fc",
+    "availability": "local-commit-awaiting-push-and-integration",
+    "notAReleaseUrl": true
+  },
+  "remoteAcceptanceRepeated": false,
+  "remoteRepetitionWaived": true,
+  "deliveryAsset": {
+    "file": "evidence-os-hom-2026-12-31.zip",
+    "sha256": "7661765808e684df60c816c645261f9aa1cfb7507cf3ed8a1804206dfeaa95c9",
+    "bytes": 5617,
+    "entries": 8,
+    "repository": "pknfelps/GerenciamentoMecanicaOS",
+    "kind": "service-delivery",
+    "localPath": "artifacts/req-08-12/release-assets/evidence-os-hom-2026-12-31.zip",
+    "releaseUrl": null,
+    "downloadUrl": null,
+    "publication": "pending-authorization"
+  },
+  "coverageAsset": {
+    "file": "coverage-os-9037a73e8b6a4c864fc74e87925f14650c32eb4f.zip",
+    "sha256": "c805afefda0aa6580885782c59551eb2806502a8dfacd04710634a30bce4e538",
+    "bytes": 521002,
+    "repository": "pknfelps/GerenciamentoMecanicaOS",
+    "kind": "coverage",
+    "localPath": "artifacts/req-06-08/release-assets/coverage-os-9037a73e8b6a4c864fc74e87925f14650c32eb4f.zip",
+    "releaseUrl": null,
+    "downloadUrl": null,
+    "publication": "pending-authorization"
+  }
+}
