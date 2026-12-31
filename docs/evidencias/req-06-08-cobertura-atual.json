@@ -1,0 +1,56 @@
+{
+  "component": "os",
+  "repository": "pknfelps/GerenciamentoMecanicaOS",
+  "testedRevision": "9037a73e8b6a4c864fc74e87925f14650c32eb4f",
+  "sourceTree": "b1583f9abae3b38fa06d9617bb97e3c83750a675",
+  "candidateRevision": "9eb04010a1cde7d238f5cb0150100f3c89d40ef2",
+  "candidateTree": "c8629f7e79c054797a56ca08a5bf7f822d873cca",
+  "coverageInputsEqual": true,
+  "changedPathsOutsideCoverageInputs": [
+    ".github/workflows/deploy-compositor.yml",
+    ".github/workflows/deploy.yml",
+    "docs/evidencias/req-09-02-workflows.md"
+  ],
+  "sourceArtifact": {
+    "artifactId": 18055006951,
+    "name": "coverage-9037a73e8b6a4c864fc74e87925f14650c32eb4f",
+    "runId": 52307176171,
+    "attempt": 1,
+    "sha256": "e368503eed43fac1ce5d0dd24c40f0940d470a0e88eb0fbb81db7325c152a28e",
+    "bytes": 224969,
+    "url": "https://github.com/pknfelps/GerenciamentoMecanicaOS/actions/runs/52307176171/artifacts/18055006951",
+    "retrievedEarlierAndRevalidatedLocally": true
+  },
+  "profiles": [
+    {
+      "component": "os",
+      "directory": "standard",
+      "assembly": "GerenciamentoMecanicaOS",
+      "kind": "archived-original-CI",
+      "linesCovered": 1662,
+      "linesValid": 1853,
+      "coveragePercent": 89.69,
+      "testsPassed": 199,
+      "suiteTestsPassed": 286
+    },
+    {
+      "component": "compositor",
+      "directory": "compositor",
+      "assembly": "GerenciamentoMecanicaOS.Compositor",
+      "kind": "derived-from-collected-CI-module-not-a-new-execution",
+      "linesCovered": 654,
+      "linesValid": 753,
+      "coveragePercent": 86.85,
+      "nativeLinesCovered": 758,
+      "nativeLinesTotal": 925,
+      "nativeCoveragePercent": "81.95",
+      "testsPassed": 87,
+      "suiteTestsPassed": 87
+    }
+  ],
+  "kind": "prepared-from-archived-ci-not-published",
+  "asset": "coverage-os-9037a73e8b6a4c864fc74e87925f14650c32eb4f.zip",
+  "sha256": "c805afefda0aa6580885782c59551eb2806502a8dfacd04710634a30bce4e538",
+  "bytes": 521002,
+  "entries": 17
+}
