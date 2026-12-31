@@ -323,7 +323,20 @@ Os artefatos de CI estavam disponíveis na conferência, com retenção até 20/
 
 O [modelo e checklist comuns](https://github.com/pknfelps/GerenciamentoMecanicaInfraestrutura/blob/0f52191e1b588bad1dd8178ad263c22d4039bada/docs/documentacao/README.md) orienta a revisão. Links de Infraestrutura fixam o commit local conferido e dependem da publicação dessa revisão no GitHub. A tarefa documental permanece em revisão enquanto faltar a evidência da versão entregue.
 
-### Cobertura atual por revisão — REQ-06-08
+### Pacote de cobertura conferido — REQ-06-08
+
+SHA efetivamente testado pela CI: `9037a73e8b6a4c864fc74e87925f14650c32eb4f`. Candidato conferido nesta preparação: `9eb04010a1cde7d238f5cb0150100f3c89d40ef2`. São revisões distintas: a comparação Git confirmou igualdade de todos os arquivos de produção, testes, projetos/dependências, filtros e demais entradas rastreadas, com exceção dos caminhos explicitamente fora da coleta listados no manifesto. As diferenças atuais são somente o pin de deploy/validação de acesso da REQ-09-02 e sua documentação; não foi alegada igualdade da árvore Git inteira.
+
+| Componente | Testes aprovados | Linhas Cobertura | Cobertura |
+| --- | ---: | ---: | ---: |
+| OS | 199 | 1662/1853 | 89.69% |
+| Compositor | 87 | 654/753 | 86.85% |
+
+[Relatórios/proveniência](docs/evidencias/req-06-08-cobertura-atual.md) · [Manifesto](docs/evidencias/req-06-08-cobertura-atual.json) · [Artefato original da CI](https://github.com/pknfelps/GerenciamentoMecanicaOS/actions/runs/52307176171/artifacts/18055006951). ZIP local `coverage-os-9037a73e8b6a4c864fc74e87925f14650c32eb4f.zip`, SHA-256 `c805afefda0aa6580885782c59551eb2806502a8dfacd04710634a30bce4e538`; anexo na release e URL definitiva pendentes. Validação desta rodada é local sobre relatórios preservados, sem nova execução de testes da aplicação, CI, deploy ou Hom.
+
+Compositor: Cobertura derivado **654/753 (86,85%)**; XML Visual Studio original **758/925 (81,95%)**. Os formatos contam linhas/segmentos de maneira diferente; ambos passam individualmente em 80%. Seus 87 testes já estão nos 286 da solução OS, sem soma duplicada.
+
+### Coleta local histórica — REQ-06-08 (27/12/2026)
 
 Coleta local completa em 27/12/2026 no SHA `ab0ccb7b3987f94c5a08ba3d177b73b3bab5ed4b`, antes desta alteração documental. SDK 10.0.402, dotnet-coverage 18.8.0 e Docker local; sem filtro de testes, sem falhas ou ignorados. Não é evidência de uma nova execução de CI ou deploy de Hom.
 
